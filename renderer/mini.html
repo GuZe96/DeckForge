@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'self'">
+<title>DeckForge mini</title>
+<style>
+  :root { --accent:#8b7cf6; }
+  * { box-sizing:border-box; margin:0; user-select:none; }
+  html,body { height:100%; background:transparent; font:12px/1.2 "Segoe UI",system-ui,sans-serif; color:#eee; overflow:hidden; }
+  .w { height:100%; padding:10px 12px; background:rgba(20,20,24,.88); border:1px solid rgba(255,255,255,.1); border-radius:14px; -webkit-app-region:drag; display:flex; flex-direction:column; gap:7px; }
+  .r { display:grid; grid-template-columns:34px 1fr 44px; align-items:center; gap:8px; }
+  .r span { color:#9a9aa5; font-size:11px; } .r b { text-align:right; font-weight:500; font-variant-numeric:tabular-nums; }
+  .bar { height:5px; border-radius:3px; background:rgba(255,255,255,.1); overflow:hidden; } .bar i { display:block; height:100%; width:100%; background:var(--accent); transform-origin:left; transform:scaleX(0); transition:transform .9s linear, background .4s; }
+  .bar i.warn { background:#e6b422; } .bar i.crit { background:#e5534b; }
+  .net { display:flex; justify-content:space-between; color:#9a9aa5; font-size:11px; font-variant-numeric:tabular-nums; } .net b { color:#eee; font-weight:500; }
+  .x { position:absolute; top:4px; right:8px; color:#777; cursor:pointer; -webkit-app-region:no-drag; font-size:13px; } .x:hover { color:#fff; }
+</style></head>
+<body><div class="w" id="w"><span class="x" id="x" title="Chiudi">×</span></div><script src="mini.js"></script></body></html>

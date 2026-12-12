@@ -1,0 +1,5 @@
+node_modules/
+dist/
+DeckForgeData/
+__pycache__/
+*.log

@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src * data: file:; media-src * file: data:; connect-src *">
+  <title>DeckForge</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="bg"></div>
+  <nav id="rail"><div id="rail-tabs"></div><div id="rail-bottom"></div></nav>
+  <main id="view"></main>
+  <div id="toast"></div>
+  <div id="ctx"></div>
+  <dialog id="ask"><form method="dialog"><label id="ask-label"></label><input id="ask-input"><div class="row end"><button value="cancel" class="btn">Annulla</button><button value="ok" class="btn primary">OK</button></div></form></dialog>
+  <script src="icons.js"></script>
+  <script src="keys.js"></script>
+  <script src="app.js"></script>
+  <script src="sound.js"></script>
+  <script src="stats.js"></script>
+  <script src="spotify.js"></script>
+  <script src="meters.js"></script>
+</body>
+</html>

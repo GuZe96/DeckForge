@@ -1,0 +1,42 @@
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
+
+const handlers = {};
+ipcRenderer.on('emit', (_e, ch, data) => (handlers[ch] || []).forEach((f) => f(data)));
+
+const call = (ch) => (...a) => ipcRenderer.invoke(ch, ...a);
+
+contextBridge.exposeInMainWorld('deck', {
+  init: call('init'),
+  saveConfig: call('cfg:save'),
+  applySettings: call('settings:apply'),
+  runKey: call('key:run'),
+  pickFile: call('dialog:pick'),
+  importFile: call('file:import'),
+  listSounds: call('sounds:list'),
+  deleteSound: call('sounds:delete'),
+  resetConfig: call('cfg:reset'),
+  listApps: call('apps:list'),
+  ytStatus: call('yt:status'),
+  ytInstall: call('yt:install'),
+  ytImport: call('yt:import'),
+  iconFile: call('icon:file'),
+  iconApp: call('icon:app'),
+  statsStart: call('stats:start'),
+  statsStop: call('stats:stop'),
+  displays: call('win:displays'),
+  fullscreen: call('win:fullscreen'),
+  spotifyStart: call('spotify:start'),
+  spotifyCmd: call('spotify:cmd'),
+  miniToggle: call('mini:toggle'),
+  miniClose: call('mini:close'),
+  miniReady: call('mini:ready'),
+  miniState: call('mini:state'),
+  backupList: call('backup:list'),
+  backupRestore: call('backup:restore'),
+  ytUpdate: call('yt:update'),
+  openData: call('data:open'),
+  exportProfile: call('profile:export'),
+  importProfile: call('profile:import'),
+  pathFor: (file) => webUtils.getPathForFile(file),
+  on: (ch, fn) => { (handlers[ch] = handlers[ch] || []).push(fn); },
+});

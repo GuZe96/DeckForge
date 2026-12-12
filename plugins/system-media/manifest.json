@@ -1,0 +1,1 @@
+{"id": "system-media", "name": "system-media", "version": "1.0.0", "actions": ["vol-up", "vol-down", "mute", "play-pause", "next-track", "prev-track"]}
