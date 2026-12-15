@@ -354,6 +354,7 @@ function setupIpc() {
     const cur = screen.getDisplayMatching(win.getBounds()).id;
     return screen.getAllDisplays().map((d, i) => ({ id: d.id, label: `Schermo ${i + 1} (${d.bounds.width}×${d.bounds.height})`, current: d.id === cur }));
   });
+  for (const ev of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(ev, () => emit('displays'));
   ipcMain.handle('win:fullscreen', (_e, on, displayId) => setDeckWindow(on, displayId));
   let appsCache = null;
   ipcMain.handle('apps:list', (_e, refresh) => new Promise((resolve) => {

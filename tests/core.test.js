@@ -185,3 +185,17 @@ test('microfono senza PowerShell: errore visibile; plugin con funzioni in più: 
   const r = new Registry(); r.register({ id: 'x', execute() {}, extra() {} });
   assert.doesNotThrow(() => structuredClone(r.describe()));
 });
+
+test('tasto temperature: attesa, sensore assente, valori e soglie', () => {
+  const handlers = {};
+  const sandbox = { deck: { on: (ch, f) => { handlers[ch] = f; }, statsStart() {} }, document: { querySelectorAll: () => [] } };
+  require('node:vm').runInNewContext(fs.readFileSync(require.resolve('../renderer/meters.js'), 'utf8') + ';this.t = { temps, tempLevel, HIST };', sandbox);
+  const { temps, tempLevel, HIST } = sandbox.t;
+  const shown = () => temps().map((t) => `${t.name} ${t.text}`).join(' ');
+  assert.strictEqual(shown(), 'CPU … GPU …');
+  handlers.stats({ cpu: { temp: null }, gpu: null }); assert.strictEqual(shown(), 'CPU — GPU —');
+  handlers.stats({ cpu: { temp: 71.6 }, gpu: { temp: 0 } }); assert.strictEqual(shown(), 'CPU 72°C GPU 0°C');
+  handlers.stats({ cpu: { temp: null }, gpu: { temp: 40 } }); assert.strictEqual(shown(), 'CPU — GPU 40°C'); // sensore sparito: niente valore vecchio
+  assert.deepStrictEqual([[...HIST.tcpu], [...HIST.tgpu]], [[71.6], [0, 40]]);
+  assert.deepStrictEqual([null, 69, 70, 85].map(tempLevel), ['', '', 'warn', 'crit']);
+});

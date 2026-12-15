@@ -1,14 +1,20 @@
 'use strict';
-// Widget statistiche per i tasti: CPU, RAM, GPU, rete. In formato 2×2 mostrano anche il grafico dell'ultimo minuto.
-// CPU e RAM arrivano dal flusso "live" (sempre attivo); GPU e rete da "stats", avviato solo se un tasto li usa.
-const HIST = { cpu: [], ram: [], gpu: [], rx: [], tx: [] };
+// Widget statistiche per i tasti: CPU, RAM, GPU, rete, temperature. In formato 2×2 mostrano anche il grafico dell'ultimo minuto.
+// CPU e RAM arrivano dal flusso "live" (sempre attivo); GPU, rete e temperature da "stats", avviato solo se un tasto li usa.
+const HIST = { cpu: [], ram: [], gpu: [], rx: [], tx: [], tcpu: [], tgpu: [] };
 let lastStats = null, statsAsked = false;
-const METERS = { cpu: 'CPU', ram: 'RAM', gpu: 'GPU', net: 'Rete' };
+const METERS = { cpu: 'CPU', ram: 'RAM', gpu: 'GPU', net: 'Rete', temp: 'Temperature' };
 
 function needStats() { if (!statsAsked) { statsAsked = true; deck.statsStart('widget'); } }
 const fmtRate = (n) => { const u = ['B', 'KB', 'MB', 'GB']; let i = 0; while (n >= 1024 && i < 3) { n /= 1024; i++; } return (n >= 100 || !i ? n.toFixed(0) : n.toFixed(1)) + ' ' + u[i] + '/s'; };
 const lastOf = (id) => HIST[id][HIST[id].length - 1];
 const pctLevel = (v, warn = 70) => (v >= 90 ? 'crit' : v >= warn ? 'warn' : '');
+const tempLevel = (c) => (c >= 85 ? 'crit' : c >= 70 ? 'warn' : ''); // stesse soglie della scheda Sistema
+// '…' finché non arrivano dati, '—' se il sensore non c'è
+const temps = () => [['CPU', 'cpu'], ['GPU', 'gpu']].map(([name, id]) => {
+  const c = lastStats && lastStats[id] ? lastStats[id].temp : null;
+  return { name, c, text: c != null ? Math.round(c) + '°C' : lastStats ? '—' : '…' };
+});
 
 // linea + area: 60 campioni, il più recente a destra
 function graph(series, max) {
@@ -37,6 +43,9 @@ function meterFill(el) {
       value = Math.round(g.util || 0) + '%'; lv = pctLevel(g.util || 0);
       sub = [g.temp != null && Math.round(g.temp) + ' °C', g.memUsed != null && (g.memUsed / 1073741824).toFixed(1) + (g.memTotal ? ' / ' + (g.memTotal / 1073741824).toFixed(0) : '') + ' GB'].filter(Boolean).join(' · ');
     }
+  } else if (id === 'temp') {
+    series = [HIST.tcpu, HIST.tgpu];
+    value = temps().map((t, n) => h('span', { class: 's' + n, 'data-lv': tempLevel(t.c) }, h('small', null, t.name), t.text));
   } else {
     series = [HIST.rx, HIST.tx]; max = Math.max(10240, ...HIST.rx, ...HIST.tx) * 1.1;
     if (lastOf('rx') != null) { value = '↓ ' + fmtRate(lastOf('rx')); sub = '↑ ' + fmtRate(lastOf('tx')); }
@@ -46,7 +55,7 @@ function meterFill(el) {
 }
 
 function meterEl(k) {
-  if (k.widget === 'gpu' || k.widget === 'net') needStats();
+  if (['gpu', 'net', 'temp'].includes(k.widget)) needStats();
   const el = h('div', { class: 'meter', 'data-m': k.widget, 'data-title': k.title || METERS[k.widget] });
   meterFill(el);
   return el;
@@ -59,5 +68,6 @@ deck.on('stats', (s) => {
   lastStats = s;
   addSample('gpu', s.gpu ? Math.round(s.gpu.util || 0) : null);
   if (s.net) { addSample('rx', s.net.rx); addSample('tx', s.net.tx); }
-  redraw(['gpu', 'net']);
+  addSample('tcpu', s.cpu.temp); addSample('tgpu', s.gpu && s.gpu.temp);
+  redraw(['gpu', 'net', 'temp']);
 });

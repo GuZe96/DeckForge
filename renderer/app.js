@@ -164,6 +164,7 @@ const WIDGETS = {
   ram: { label: 'RAM (live)', text: () => 'RAM ' + (S.live ? S.live.ram : 0) + '%', lv: () => (S.live ? (S.live.ram >= 90 ? 'crit' : S.live.ram >= 75 ? 'warn' : '') : '') },
   gpu: { label: 'GPU (live)', text: () => { needStats(); const v = lastOf('gpu'); return 'GPU ' + (v == null ? '…' : v + '%'); }, lv: () => pctLevel(lastOf('gpu')) },
   net: { label: 'Rete (live)', text: () => { needStats(); return lastOf('rx') == null ? 'RETE …' : '↓ ' + fmtRate(lastOf('rx')) + '\n↑ ' + fmtRate(lastOf('tx')); } },
+  temp: { label: 'Temperature CPU e GPU (live)', text: () => { needStats(); return temps().map((t) => `${t.name} ${t.text}`).join('\n'); }, lv: () => tempLevel(Math.max(...temps().map((t) => t.c))) },
   stopwatch: { label: 'Cronometro (click: avvia/ferma, doppio: reset)', text: (k) => { const ms = k._acc + (k._t0 ? Date.now() - k._t0 : 0); const s = Math.floor(ms / 1000); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; } },
 };
 
@@ -280,7 +281,7 @@ function editor() {
   const col = (key, label, def) => h('div', { class: 'field' }, h('label', null, label), h('input', { type: 'color', value: t[key] || k[key] || def, oninput: (e) => { t[key] = e.target.value; refresh(); } }));
   wrap.append(h('div', { class: 'row' }, col('bg', 'Sfondo', themeVar('--key')), col('fg', 'Icona / testo', themeVar('--keyfg')), h('button', { class: 'btn sm', title: 'Colori del tema', onclick: () => { t.bg = ''; t.fg = ''; refresh(); renderView(); } }, 'Reimposta')));
   wrap.append(h('div', { class: 'field' }, h('label', null, 'Widget dinamico'), h('select', { onchange: (e) => { k.widget = e.target.value || undefined; if (k.widget !== 'spotify' && !METERS[k.widget]) delete k.span; refresh(); renderView(); } }, h('option', { value: '' }, 'Nessuno'), Object.entries(WIDGETS).map(([id, w]) => h('option', { value: id, selected: k.widget === id }, w.label)))));
-  if (k.widget === 'spotify' || METERS[k.widget]) wrap.append(h('div', { class: 'field' }, h('label', null, 'Dimensione widget'), h('select', { onchange: (e) => { k.span = Number(e.target.value) === 2 ? 2 : undefined; save(); renderView(); } }, h('option', { value: 1, selected: k.span !== 2 }, 'Standard (1×1)'), h('option', { value: 2, selected: k.span === 2 }, 'Grande (2×2)'))), h('div', { class: 'hint' }, k.widget === 'spotify' ? 'Mostra il brano di Spotify (app desktop aperta). Click sul widget: play/pausa.' : 'In formato grande mostra anche il grafico dell\'ultimo minuto.'));
+  if (k.widget === 'spotify' || METERS[k.widget]) wrap.append(h('div', { class: 'field' }, h('label', null, 'Dimensione widget'), h('select', { onchange: (e) => { k.span = Number(e.target.value) === 2 ? 2 : undefined; save(); renderView(); } }, h('option', { value: 1, selected: k.span !== 2 }, 'Standard (1×1)'), h('option', { value: 2, selected: k.span === 2 }, 'Grande (2×2)'))), h('div', { class: 'hint' }, k.widget === 'spotify' ? 'Mostra il brano di Spotify (app desktop aperta). Click sul widget: play/pausa.' : 'In formato grande mostra anche il grafico dell\'ultimo minuto.' + (k.widget === 'temp' ? ' La temperatura della CPU (e delle GPU non NVIDIA) richiede LibreHardwareMonitor avviato con il server web (porta 8085).' : '')));
   wrap.append(h('h3', null, `Azioni${k.toggle ? ` (stato ${S.st + 1})` : ''} — eseguite in sequenza`));
   const list = t.actions = t.actions || [];
   if (!list.length) wrap.append(h('p', { class: 'hint' }, 'Nessuna azione. Cliccane una dalla libreria o trascinala sul tasto.'));
@@ -329,9 +330,17 @@ function fsControls() {
   const sel = h('select', { class: 'fssel', title: 'Schermo di destinazione', style: { display: 'none' } });
   const btn = h('button', { class: 'btn', title: S.fs ? 'Chiudi lo schermo intero' : 'Apri i tasti a schermo intero in una seconda finestra (F11)', onclick: () => setFullscreen(!S.fs, Number(sel.value) || undefined) }, I(S.fs ? 'shrink' : 'expand', 15), DECK_WIN ? 'Esci' : S.fs ? 'Chiudi schermo intero' : 'Schermo intero');
   wrap.append(sel, btn);
-  if (!S.fs) deck.displays().then((d) => { if (d.length > 1) { const other = d.find((x) => !x.current); sel.replaceChildren(...d.map((x) => h('option', { value: x.id, selected: x === other }, x.label))); sel.style.display = ''; } });
+  if (!S.fs) fillDisplays(sel);
   return wrap;
 }
+async function fillDisplays(sel) {
+  const d = await deck.displays();
+  const pick = d.find((x) => String(x.id) === sel.value) || d.find((x) => !x.current); // tiene lo schermo già scelto, se c'è ancora
+  sel.replaceChildren(...(d.length > 1 ? d : []).map((x) => h('option', { value: x.id, selected: x === pick }, x.label)));
+  sel.style.display = d.length > 1 ? '' : 'none';
+}
+// solo il menu: ridisegnare la vista farebbe perdere il testo che si sta scrivendo
+deck.on('displays', () => { const sel = $('.fssel'); if (sel && !S.fs) fillDisplays(sel); });
 let dragCleanup = null; let suppressClick = false;
 function deckTab(v) {
   const p = profile();
