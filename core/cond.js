@@ -15,4 +15,13 @@ async function evalCond(s, st, isRunning, now = new Date()) {
   return s.negate === 'yes' ? !r : r;
 }
 
-module.exports = { evalCond, appList };
+// Profilo automatico: con un'app associata in primo piano passa al suo profilo, quando se ne va torna a quello di prima.
+// auto = { to, back } mentre il profilo attivo l'ha scelto l'app; go = profilo da attivare adesso (o null)
+function autoProfile(profiles, active, fg, auto) {
+  const p = profiles.find((x) => appList(x.autoApp).includes(String(fg).toLowerCase()));
+  const ours = auto && auto.to === active; // cambiato a mano nel frattempo: si lascia la scelta dell'utente
+  if (p) return p.id === active ? { go: null, auto: ours ? auto : null } : { go: p.id, auto: { to: p.id, back: ours ? auto.back : active } };
+  return { go: ours && profiles.some((x) => x.id === auto.back) ? auto.back : null, auto: null };
+}
+
+module.exports = { evalCond, appList, autoProfile };

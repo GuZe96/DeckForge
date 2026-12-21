@@ -4,29 +4,21 @@
 // - NVIDIA: nvidia-smi se presente (temperatura, potenza, VRAM precise)
 // - Temperature reali CPU/GPU: se LibreHardwareMonitor è in esecuzione con il server web (porta 8085) vengono usate quelle
 const os = require('os');
-const fs = require('fs');
 const path = require('path');
 const http = require('http');
-const { spawn, execFile } = require('child_process');
+const { execFile } = require('child_process');
+const ps = require('./ps');
 
-const PS_SCRIPT = String.raw`$ErrorActionPreference = 'SilentlyContinue'
-[Console]::OutputEncoding = [Text.Encoding]::UTF8
-$gpus = @(Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11cd-bfc1-08002be10318}\0*' | Where-Object { $_.DriverDesc } | ForEach-Object {
+const PS_SCRIPT = String.raw`$gpus = @(Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11cd-bfc1-08002be10318}\0*' | Where-Object { $_.DriverDesc } | ForEach-Object {
   $v = $_.'HardwareInformation.qwMemorySize'; if ($v -is [byte[]]) { $v = [BitConverter]::ToUInt64($v, 0) }
   @{ n = $_.DriverDesc; v = $v } })
 $ci = Get-CimInstance Win32_Processor | Select-Object -First 1
 $cp0 = @{ name = $ci.Name; clock = $ci.CurrentClockSpeed; max = $ci.MaxClockSpeed; cores = $ci.NumberOfCores; threads = $ci.NumberOfLogicalProcessors }
 $vols0 = @(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | ForEach-Object { @{ id = $_.DeviceID; label = $_.VolumeName; size = $_.Size; free = $_.FreeSpace; fs = $_.FileSystem } })
-[Console]::Out.WriteLine((@{ cpu = $cp0; vols = $vols0; gpus = $gpus } | ConvertTo-Json -Compress -Depth 6)); [Console]::Out.Flush()
-$n = 0
-$sr = New-Object IO.StreamReader([Console]::OpenStandardInput())
-$rd = $sr.ReadLineAsync()
-$wantProcs = $false
-while ($true) {
-  while ($rd.IsCompleted) {
-    if ($rd.Result -eq $null) { exit }
-    $wantProcs = $rd.Result -eq 'procs 1'; $rd = $sr.ReadLineAsync()
-  }
+Send (@{ cpu = $cp0; vols = $vols0; gpus = $gpus } | ConvertTo-Json -Compress -Depth 6)
+$n = 0; $cmd = ''; $wait = 0
+while (-not $q.IsCompleted) {
+  while ($q.TryTake([ref]$cmd, $wait)) { $wait = 0; $wantProcs = $cmd -eq 'procs 1' }
   $o = @{}
   $d = Get-CimInstance Win32_PerfFormattedData_PerfDisk_PhysicalDisk -Filter "Name='_Total'"
   if ($d) { $o.io = @{ busy = $d.PercentDiskTime; read = $d.DiskReadBytesPersec; write = $d.DiskWriteBytesPersec } }
@@ -35,8 +27,9 @@ while ($true) {
   $o.gpu = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine | Where-Object { $_.UtilizationPercentage -gt 0 } | ForEach-Object { @{ n = $_.Name; u = $_.UtilizationPercentage } })
   $o.gmem = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory | ForEach-Object { @{ n = $_.Name; d = $_.DedicatedUsage } })
   $o.temps = @(Get-CimInstance Win32_PerfFormattedData_Counters_ThermalZoneInformation | ForEach-Object { @{ n = $_.Name; c = [math]::Round($_.HighPrecisionTemperature / 10 - 273.15, 1) } })
-  $cp = Get-CimInstance Win32_Processor | Select-Object -First 1
-  $o.cpu = @{ name = $ci.Name; clock = $cp.CurrentClockSpeed; max = $ci.MaxClockSpeed; cores = $ci.NumberOfCores; threads = $ci.NumberOfLogicalProcessors }
+  # frequenza reale (turbo compreso); rileggere Win32_Processor intero costa un secondo e dà sempre quella di base
+  $cp = Get-CimInstance Win32_PerfFormattedData_Counters_ProcessorInformation -Filter "Name='_Total'"
+  $o.cpu = @{ name = $ci.Name; clock = $(if ($cp.PercentProcessorPerformance) { [math]::Round($ci.MaxClockSpeed * $cp.PercentProcessorPerformance / 100) } else { $ci.CurrentClockSpeed }); max = $ci.MaxClockSpeed; cores = $ci.NumberOfCores; threads = $ci.NumberOfLogicalProcessors }
   if ($wantProcs -and $n % 2 -eq 0) {
     $o.procs = @(Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Where-Object { $_.Name -ne '_Total' -and $_.Name -ne 'Idle' } | Group-Object { $_.Name -replace '#\d+$', '' } | ForEach-Object { @{ n = $_.Name; c = ($_.Group | Measure-Object PercentProcessorTime -Sum).Sum; m = ($_.Group | Measure-Object WorkingSetPrivate -Sum).Sum; k = $_.Count } })
   }
@@ -45,9 +38,8 @@ while ($true) {
     $o.gpus = $gpus
   }
   $n++
-  [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress -Depth 6))
-  [Console]::Out.Flush()
-  Start-Sleep -Milliseconds 1000
+  Send ($o | ConvertTo-Json -Compress -Depth 6)
+  $wait = 1000
 }
 `;
 
@@ -60,50 +52,25 @@ const NVIDIA = [
 const num = (x) => { const n = parseFloat(x); return Number.isFinite(n) ? n : null; };
 
 class Stats {
-  constructor(dataDir) { this.dataDir = dataDir; this.timer = null; this.ps = null; this.data = {}; this.nv = null; this.nvBusy = false; this.lhm = null; this.tickN = 0; this.nvBin = null; this.procs = false; }
+  constructor() { this.timer = null; this.data = {}; this.nv = null; this.nvBusy = false; this.lhm = null; this.tickN = 0; this.nvBin = null; this.procs = false; }
 
   start(emit) {
     if (this.timer) return;
     this.emit = emit; this.prev = os.cpus(); this.tickN = 0;
-    this.spawnPS();
+    ps.open('stats', () => `$wantProcs = $${this.procs}\n${PS_SCRIPT}`, (line) => { try { Object.assign(this.data, JSON.parse(line)); } catch { /* riga incompleta */ } }, () => { this.data = {}; });
     this.timer = setInterval(() => this.tick(), 1000);
     this.tick();
   }
 
   stop() {
-    clearInterval(this.timer); this.timer = null; clearTimeout(this.retry);
-    if (this.ps) { try { this.ps.kill(); } catch { /* già chiuso */ } this.ps = null; }
+    clearInterval(this.timer); this.timer = null; ps.close('stats');
   }
 
   // l'elenco dei processi è la parte più pesante: si chiede solo con la scheda Sistema aperta
   setProcs(on) {
     this.procs = on;
     if (!on) delete this.data.procs;
-    if (this.ps) this.ps.stdin.write(`procs ${on ? 1 : 0}\n`);
-  }
-
-  spawnPS() {
-    const dir = path.join(this.dataDir, 'tools'); fs.mkdirSync(dir, { recursive: true });
-    const file = path.join(dir, 'stats.ps1'); fs.writeFileSync(file, '\ufeff' + PS_SCRIPT, 'utf8');
-    const c = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', file], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
-    this.ps = c; let buf = '';
-    c.stdin.on('error', () => {});
-    c.stdin.write(`procs ${this.procs ? 1 : 0}\n`);
-    c.stdout.setEncoding('utf8');
-    c.stdout.on('data', (d) => {
-      buf += d; let i;
-      while ((i = buf.indexOf('\n')) >= 0) {
-        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
-        if (!line) continue;
-        try { this.data = { ...this.data, ...JSON.parse(line) }; } catch { /* riga incompleta */ }
-      }
-    });
-    const gone = () => {
-      if (this.ps !== c) return; // fermato da stop()
-      this.ps = null; this.data = {};
-      this.retry = setTimeout(() => this.spawnPS(), 3000);
-    };
-    c.on('exit', gone); c.on('error', gone);
+    ps.send('stats', `procs ${on ? 1 : 0}`);
   }
 
   queryNvidia() {

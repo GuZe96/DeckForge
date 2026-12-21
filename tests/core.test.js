@@ -181,7 +181,7 @@ test('download: completo, troncato, fermo', async (t) => {
 
 test('microfono senza PowerShell: errore visibile; plugin con funzioni in più: inviabile', () => {
   const Live = require('../core/live');
-  assert.throws(() => new Live('.').cmd('mic-mute'), /non disponibile/);
+  assert.throws(() => new Live().cmd('mic-mute'), /non disponibile/);
   const r = new Registry(); r.register({ id: 'x', execute() {}, extra() {} });
   assert.doesNotThrow(() => structuredClone(r.describe()));
 });
@@ -198,4 +198,159 @@ test('tasto temperature: attesa, sensore assente, valori e soglie', () => {
   handlers.stats({ cpu: { temp: null }, gpu: { temp: 40 } }); assert.strictEqual(shown(), 'CPU — GPU 40°C'); // sensore sparito: niente valore vecchio
   assert.deepStrictEqual([[...HIST.tcpu], [...HIST.tgpu]], [[71.6], [0, 40]]);
   assert.deepStrictEqual([null, 69, 70, 85].map(tempLevel), ['', '', 'warn', 'crit']);
+});
+
+test('argomenti: --nome="a b" resta intero', () => {
+  assert.deepStrictEqual(sys.parseArgs('--profile-directory="Profile 1" "C:\\a b\\c.txt" -x'), ['--profile-directory=Profile 1', 'C:\\a b\\c.txt', '-x']);
+  assert.deepStrictEqual(sys.parseArgs(undefined), []);
+});
+
+test('comandi: PowerShell senza attesa, più righe, codice di uscita, programmi con argomenti', async (t) => {
+  const d = tmpDir(t), f = (n) => path.join(d, n), ready = async (n) => { for (let i = 0; i < 100 && !(fs.existsSync(f(n)) && fs.statSync(f(n)).size); i++) await sys.sleep(100); return fs.readFileSync(f(n), 'utf8').trim(); };
+  await sys.run(`Set-Content '${f('ps.txt')}' "a & b"`, { shell: 'powershell' });
+  assert.strictEqual(await ready('ps.txt'), 'a & b');
+  await sys.run(`echo uno> "${f('1.txt')}"\necho "due & tre"> "${f('2.txt')}"`, { wait: true });
+  assert.strictEqual(await ready('2.txt'), '"due & tre"');
+  await assert.rejects(sys.run('exit 3', { wait: true }), /codice 3/);
+  await assert.rejects(sys.run('exit 3', { wait: true, shell: 'powershell' }), /codice 3/);
+  await sys.launch('powershell.exe', ['-NoProfile', '-Command', `Set-Content '${f('l.txt')}' ciao`], { hidden: true });
+  assert.strictEqual(await ready('l.txt'), 'ciao');
+});
+
+test('importazione: scorciatoie, testo e programmi installati chiedono conferma; griglie enormi rifiutate', () => {
+  const { readImport, defaultConfig } = require('../core/store');
+  const p = defaultConfig().profiles[0], one = (type, settings) => { const q = structuredClone(p); q.pages = { root: { name: 'Home', keys: { 0: { actions: [{ type, settings }] } } } }; return readImport(q).risky; };
+  for (const [type, s] of [['hotkey', { keys: 'win+r' }], ['write-text', { text: 'calc' }], ['d-mute', { keys: 'win+r' }], ['open-installed', { appId: 'X' }], ['obs-stream', { op: 'Start' }]]) assert.strictEqual(one(type, s).length, 1, type);
+  for (const [type, s] of [['delay', { ms: 5 }], ['vol-up', { steps: 5 }], ['folder', { name: 'x', folderId: 'y' }]]) assert.strictEqual(one(type, s).length, 0, type);
+  assert.throws(() => readImport({ ...p, cols: 1e6 }), /non valido/);
+});
+
+test('backup: gli interruttori non cancellano la storia; un file rovinato non diventa un backup', (t) => {
+  const { Store, defaultConfig } = require('../core/store');
+  const d = tmpDir(t), s = new Store(path.join(d, 'config.json')), RealDate = Date; let now = new RealDate(2026, 11, 18, 9).getTime();
+  t.after(() => { global.Date = RealDate; });
+  global.Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : [now])); } static now() { return now; } };
+  const cfg = defaultConfig(); cfg.profiles[0].name = 'IERI'; s.save(cfg);
+  for (let i = 0; i < 300; i++) { now += 15 * 60000; if (i === 60) cfg.profiles[0].name = 'OGGI'; cfg.profiles[0].pages.root.keys[1].state = i % 2; s.save(cfg); }
+  const list = s.listBackups(), text = (f) => fs.readFileSync(path.join(d, 'backups', f), 'utf8');
+  assert.ok(list.length <= 26, String(list.length)); assert.ok(list.some((f) => text(f).includes('IERI')));
+  fs.writeFileSync(s.file, Buffer.alloc(3000)); now += 15 * 60000; s.load();
+  assert.ok(s.listBackups().every((f) => JSON.parse(text(f)))); // nessuna copia del file di zeri
+});
+
+test('ripristino: scarta i profili rovinati e completa le impostazioni', (t) => {
+  const { Store, defaultConfig } = require('../core/store');
+  const d = tmpDir(t), s = new Store(path.join(d, 'config.json')); s.save(defaultConfig()); s.backup(true);
+  const old = defaultConfig(); old.profiles.push({ name: 'rotto' }); delete old.settings;
+  fs.writeFileSync(path.join(d, 'backups', 'config-20200101-000000.json'), JSON.stringify(old)); s.restore('config-20200101-000000.json');
+  assert.strictEqual(s.cfg.profiles.length, 1); assert.strictEqual(s.cfg.settings.brightness, 100);
+});
+
+test('config illeggibile per un errore del disco: non viene sostituita con quella di fabbrica', (t) => {
+  const { Store, defaultConfig } = require('../core/store'); const s = new Store(path.join(tmpDir(t), 'config.json')), cfg = defaultConfig(), read = fs.readFileSync;
+  cfg.profiles[0].name = 'MIO'; s.save(cfg);
+  fs.readFileSync = () => { throw Object.assign(new Error('occupato'), { code: 'EBUSY' }); };
+  try { assert.throws(() => new Store(s.file).load(), /occupato/); } finally { fs.readFileSync = read; }
+  assert.match(read(s.file, 'utf8'), /MIO/);
+});
+
+test('registrazione tasti che dipendono dal layout (ò à è ù)', () => {
+  const { comboFromEvent } = require('../renderer/keys');
+  const c = comboFromEvent({ keyCode: 192, ctrlKey: true }); assert.strictEqual(c, 'ctrl+vk192'); assert.deepStrictEqual(sys.toVKs(c), [0x11, 192]);
+});
+
+test('config rovinata: riparte dall\'ultimo backup valido e lo dice', (t) => {
+  const { Store, defaultConfig } = require('../core/store');
+  const d = tmpDir(t), s = new Store(path.join(d, 'config.json')), cfg = defaultConfig(); cfg.profiles[0].name = 'MIO'; s.save(cfg); s.backup(true);
+  fs.writeFileSync(path.join(d, 'backups', 'config-29990101-000000.json'), Buffer.alloc(50)); // il più recente è rovinato anche lui
+  fs.writeFileSync(s.file, Buffer.alloc(3000));
+  const n = new Store(s.file); assert.strictEqual(n.load().profiles[0].name, 'MIO'); assert.match(n.notice, /ho ripreso il backup del \d\d\/\d\d\/\d{4}/);
+  assert.match(fs.readFileSync(s.file, 'utf8'), /MIO/);
+  assert.strictEqual(new Store(s.file).load() && n.notice !== '' && new Store(s.file).notice, '');
+});
+
+test('esportazione completa: suoni e icone tornano al loro posto senza sostituire file diversi', (t) => {
+  const { pack, unpack } = require('../core/bundle');
+  const a = tmpDir(t), b = tmpDir(t); for (const x of ['sounds', 'icons']) fs.mkdirSync(path.join(a, x)); fs.mkdirSync(path.join(b, 'sounds'));
+  fs.writeFileSync(path.join(a, 'sounds', 'ciao.mp3'), 'AAA'); fs.writeFileSync(path.join(a, 'icons', 'x.png'), 'PNG'); fs.writeFileSync(path.join(a, 'sounds', 'altro.mp3'), 'NO');
+  const profiles = [{ icon: 'icons/x.png', actions: [{ settings: { source: 'sounds/ciao.mp3' } }, { settings: { source: 'sounds/manca.mp3' } }] }];
+  const out = JSON.parse(JSON.stringify(pack({ name: 'x', profiles }, a)));
+  assert.deepStrictEqual(Object.keys(out.files).sort(), ['icons/x.png', 'sounds/ciao.mp3']); // solo quelli usati
+  fs.writeFileSync(path.join(b, 'sounds', 'ciao.mp3'), 'DIVERSO');
+  const got = unpack(out.profiles, out.files, b);
+  assert.deepStrictEqual(got[0].actions.map((x) => x.settings.source), ['sounds/ciao-1.mp3', 'sounds/manca.mp3']); assert.strictEqual(got[0].icon, 'icons/x.png');
+  assert.strictEqual(fs.readFileSync(path.join(b, 'sounds', 'ciao.mp3'), 'utf8'), 'DIVERSO'); assert.strictEqual(fs.readFileSync(path.join(b, 'sounds', 'ciao-1.mp3'), 'utf8'), 'AAA');
+  unpack(out.profiles, { 'sounds/ciao.mp3': Buffer.from('DIVERSO').toString('base64') }, b); assert.strictEqual(fs.readdirSync(path.join(b, 'sounds')).length, 2); // identico: niente doppioni
+  // nomi ostili: niente file fuori dalle due cartelle, niente programmi
+  for (const n of ['sounds/../fuori.mp3', 'sounds\\..\\fuori.mp3', '../fuori.mp3', 'plugins/x/index.js', 'sounds/x.exe', 'sounds/a/b.mp3', 'C:/x.mp3']) unpack([{ s: n }], { [n]: 'QUFB' }, b);
+  assert.deepStrictEqual(fs.readdirSync(b).sort(), ['icons', 'sounds']); assert.strictEqual(fs.readdirSync(path.join(b, 'sounds')).length, 2); assert.ok(!fs.existsSync(path.join(b, '..', 'fuori.mp3')));
+  assert.deepStrictEqual(unpack(profiles, undefined, b), profiles); // esportazioni vecchie, senza file
+});
+
+test('scorciatoie globali: formato di Electron, mai una lettera da sola', () => {
+  const { toAccelerator } = require('../core/accel');
+  for (const [a, b] of [['ctrl+alt+1', 'ctrl+alt+1'], ['Ctrl+Alt+D', 'ctrl+alt+d'], ['win+shift+pagedown', 'Super+shift+pagedown'], ['f13', 'f13'], ['num5', 'num5'], ['ctrl+nummultiply', 'ctrl+nummult'], ['', null], ['a', null], ['shift+a', null], ['ctrl+alt', null], ['ctrl+a+b', null], ['enter', null]]) assert.strictEqual(toAccelerator(a), b, a);
+});
+
+test('scrivi testo: gli appunti tornano come prima', async () => {
+  const { makePaste } = require('../core/paste'); let clip = { text: 'MIO', html: '<b>MIO</b>' }; const pasted = [];
+  const cb = { readText: () => clip.text || '', readHTML: () => clip.html || '', readRTF: () => '', readImage: () => ({ isEmpty: () => true }), writeText: (x) => { clip = { text: x }; }, write: (x) => { clip = { ...x }; }, clear: () => { clip = {}; } };
+  const paste = makePaste(cb, async () => { await sys.sleep(20); pasted.push(clip.text); }, 60);
+  await paste('uno\ndue'); await paste('tre'); assert.deepStrictEqual(pasted, ['uno\ndue', 'tre']);
+  await sys.sleep(150); assert.deepStrictEqual(clip, { text: 'MIO', html: '<b>MIO</b>' });
+  await Promise.all([paste('A'), paste('B')]); assert.deepStrictEqual(pasted.slice(2), ['A', 'B']); await sys.sleep(150); assert.strictEqual(clip.text, 'MIO'); // premuti insieme
+  clip = {}; await paste('segreto'); await sys.sleep(150); assert.deepStrictEqual(clip, {}); // erano vuoti
+  await paste('x'); clip = { text: 'copiato ora' }; await sys.sleep(150); assert.strictEqual(clip.text, 'copiato ora');
+  clip = { text: 'MIO' }; await assert.rejects(makePaste(cb, async () => { throw new Error('no'); }, 60)('y')); await sys.sleep(150); assert.strictEqual(clip.text, 'MIO');
+});
+
+test('nuova versione: confronto e silenzio se GitHub non risponde', async () => {
+  const { newer, checkUpdate } = require('../core/update');
+  assert.deepStrictEqual([['1.10.0', '1.9.9'], ['v2.0', '1.9'], ['1.0.0', '1.0.0'], ['1.0.0', '1.1.0'], ['boh', '1.0.0']].map(([a, b]) => newer(a, b)), [true, true, false, false, false]);
+  const reply = (ok, tag) => async () => ({ ok, json: async () => ({ tag_name: tag }) });
+  assert.strictEqual(await checkUpdate('1.0.0', reply(true, 'v1.2.0')), '1.2.0');
+  assert.strictEqual(await checkUpdate('1.2.0', reply(true, 'v1.2.0')), null); assert.strictEqual(await checkUpdate('1.0.0', reply(false)), null);
+  assert.strictEqual(await checkUpdate('1.0.0', async () => { throw new Error('rete'); }), null);
+});
+
+test('profilo automatico: va, torna a quello di prima, rispetta un cambio a mano', () => {
+  const { autoProfile } = require('../core/cond'); const P = [{ id: 'casa' }, { id: 'ps', autoApp: 'photoshop' }, { id: 'code', autoApp: 'Code.exe, vim' }];
+  let active = 'casa', auto = null; const fg = (app) => { const r = autoProfile(P, active, app, auto); auto = r.auto; if (r.go) active = r.go; return active; };
+  assert.deepStrictEqual(['Photoshop', 'Code', 'explorer', 'chrome'].map(fg), ['ps', 'code', 'casa', 'casa']);
+  fg('Photoshop'); active = 'code'; assert.strictEqual(fg('explorer'), 'code'); // scelto a mano: resta
+  active = 'ps'; auto = null; fg('Photoshop'); assert.strictEqual(fg('explorer'), 'ps'); // era già attivo
+});
+
+test('plugin con errore: gli altri si caricano e il motivo resta leggibile', (t) => {
+  const d = tmpDir(t); for (const [n, code] of [['rotto', 'throw new Error("manca X")'], ['buono', 'module.exports = (api) => api.registerAction({ id: "b", execute() {} })']]) { fs.mkdirSync(path.join(d, n)); fs.writeFileSync(path.join(d, n, 'index.js'), code); }
+  const r = new Registry(), err = console.error; console.error = () => {}; try { assert.deepStrictEqual(r.loadDir(d, {}), ['buono']); } finally { console.error = err; }
+  assert.deepStrictEqual(r.errors, [{ name: 'rotto', message: 'manca X' }]);
+});
+
+// OBS finto: server WebSocket minimo con lo stesso scambio di obs-websocket 5
+async function fakeObs(t, password) {
+  const { createHash } = require('crypto'), sha = (s) => createHash('sha256').update(s).digest('base64'), got = [];
+  const srv = require('http').createServer(), socks = []; srv.on('upgrade', (q, so) => {
+    socks.push(so);
+    so.on('error', () => {}); so.write(`HTTP/1.1 101 x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${createHash('sha1').update(q.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64')}\r\n\r\n`);
+    const frame = (op, b) => so.write(Buffer.concat([Buffer.from(b.length < 126 ? [0x80 | op, b.length] : [0x80 | op, 126, b.length >> 8, b.length & 255]), b])), send = (o, d) => frame(1, Buffer.from(JSON.stringify({ op: o, d })));
+    send(0, { rpcVersion: 1, ...(password && { authentication: { challenge: 'ch', salt: 'sa' } }) });
+    so.on('data', (b) => {
+      if ((b[0] & 15) === 8) return so.end(Buffer.from([0x88, 0])); if ((b[0] & 15) !== 1) return; let n = b[1] & 127, at = 2; if (n === 126) { n = b.readUInt16BE(2); at = 4; }
+      const m = JSON.parse(Buffer.from(b.subarray(at + 4, at + 4 + n).map((x, i) => x ^ b[at + (i & 3)])).toString()); got.push(m);
+      if (m.op === 1) { if (password && m.d.authentication !== sha(sha(password + 'sa') + 'ch')) return frame(8, Buffer.from([4009 >> 8, 4009 & 255])); send(2, {}); }
+      if (m.op === 6) send(7, { requestStatus: m.d.requestData.sceneName === 'Boh' ? { result: false, code: 600, comment: 'No source was found' } : { result: true, code: 100 }, responseData: { obsVersion: '31' } });
+    });
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r)); t.after(() => { socks.forEach((x) => x.destroy()); srv.close(); });
+  return { got, address: `127.0.0.1:${srv.address().port}` };
+}
+test('OBS: comando, password giusta e sbagliata, errori leggibili', async (t) => {
+  const { obsRequest } = require('../core/obs'); const open = await fakeObs(t), shut = await fakeObs(t, 'segreta');
+  assert.deepStrictEqual(await obsRequest('GetVersion', {}, { address: open.address }), { obsVersion: '31' });
+  await obsRequest('SetCurrentProgramScene', { sceneName: 'Gioco' }, { address: shut.address, password: 'segreta' });
+  assert.deepStrictEqual(shut.got.at(-1).d, { requestType: 'SetCurrentProgramScene', requestId: '1', requestData: { sceneName: 'Gioco' } }); assert.ok(!JSON.stringify(shut.got).includes('segreta'));
+  await assert.rejects(obsRequest('X', {}, { address: shut.address, password: 'no' }), /password di OBS sbagliata/);
+  await assert.rejects(obsRequest('SetCurrentProgramScene', { sceneName: 'Boh' }, { address: open.address }), /No source was found/);
+  await assert.rejects(obsRequest('X', {}, { address: '127.0.0.1:1' }), /non raggiungibile/);
 });

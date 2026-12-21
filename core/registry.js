@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 
 class Registry {
-  constructor() { this.actions = new Map(); }
+  constructor() { this.actions = new Map(); this.errors = []; }
 
   register(a) {
     if (!a || !a.id || typeof a.execute !== 'function') throw new Error('Azione non valida: servono id ed execute()');
@@ -31,6 +31,7 @@ class Registry {
         loaded.push(name);
       } catch (e) {
         console.error(`[plugin ${name}] errore di caricamento:`, e.message);
+        this.errors.push({ name, message: e.message }); // mostrato nella scheda Plugin
       }
     }
     return loaded;

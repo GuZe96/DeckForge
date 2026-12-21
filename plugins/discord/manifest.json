@@ -1,1 +1,0 @@
-{"id": "discord", "name": "discord", "version": "1.0.0", "actions": ["d-mute", "d-deafen", "d-video", "d-ptt", "d-answer", "d-hangup", "d-overlay", "d-open"]}

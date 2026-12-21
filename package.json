@@ -1,6 +1,6 @@
 {
   "name": "deckforge",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Stream Deck software, portable & espandibile",
   "main": "main.js",
   "scripts": {
@@ -13,7 +13,7 @@
   "license": "ISC",
   "type": "commonjs",
   "devDependencies": {
-    "electron": "^45.7.0",
+    "electron": "^45.8.2",
     "electron-builder": "^26.18.0"
   },
   "build": {

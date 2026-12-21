@@ -38,7 +38,7 @@ function applyTheme() {
 
 function toast(msg, error) {
   const t = h('div', { class: 'toast' + (error ? ' err' : '') }, msg);
-  $('#toast').append(t); setTimeout(() => t.remove(), 3500);
+  $('#toast').append(t); setTimeout(() => t.remove(), Math.max(3500, msg.length * 70));
 }
 function askText(label, def = '') {
   const d = $('#ask'); $('#ask-label').textContent = label; const i = $('#ask-input'); i.value = def;
@@ -55,7 +55,24 @@ function page() {
   if (!p.pages[id]) { S.stack = ['root']; }
   return p.pages[S.stack[S.stack.length - 1]];
 }
-let saveT; function save() { clearTimeout(saveT); saveT = setTimeout(() => deck.saveConfig(S.cfg), 250); }
+let saveT; function save(ms = 250) { clearTimeout(saveT); saveT = setTimeout(() => { track(); deck.saveConfig(S.cfg).catch((e) => { toast('Modifiche NON salvate, riprovo: ' + e.message, true); save(4000); }); }, ms); }
+
+// ---------- Annulla / Ripeti: solo i profili, le impostazioni no ----------
+const hist = { now: null, undo: [], redo: [] };
+const snap = () => JSON.stringify(S.cfg.profiles);
+// ciò che cambia usando i tasti (interruttori, cronometro) o selezionando un tasto vuoto non è una modifica da annullare
+const edits = (json) => JSON.stringify(JSON.parse(json), (k, v) => (['state', '_acc', '_t0'].includes(k) || (Array.isArray(v) && !v.length) ? undefined
+  : k === 'keys' && v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([, x]) => !isEmptyKey(x))) : v));
+function track() {
+  const s = snap(); if (s === hist.now) return;
+  if (edits(s) !== edits(hist.now)) { hist.undo.push(hist.now); if (hist.undo.length > 50) hist.undo.shift(); hist.redo = []; }
+  hist.now = s;
+}
+function travel(redo) {
+  track(); const [from, to] = redo ? [hist.redo, hist.undo] : [hist.undo, hist.redo];
+  if (!from.length) return toast(redo ? 'Niente da ripetere' : 'Niente da annullare');
+  to.push(hist.now); hist.now = from.pop(); S.cfg.profiles = JSON.parse(hist.now); save(); renderView();
+}
 
 function mediaUrl(p) {
   if (!p) return '';
@@ -68,7 +85,7 @@ function mediaUrl(p) {
 const TABS = [];
 window.DeckTabs = { register: (t) => { TABS.push(t); renderRail(); } };
 function renderRail() {
-  const mk = (t) => h('button', { class: 'tabbtn' + (S.tab === t.id ? ' active' : ''), 'data-title': t.title, onclick: () => openTab(t.id) }, I(t.icon, 20));
+  const mk = (t) => h('button', { class: 'tabbtn' + (S.tab === t.id ? ' active' : ''), 'data-title': t.title, 'aria-label': t.title, onclick: () => openTab(t.id) }, I(t.icon, 20));
   $('#rail-tabs').replaceChildren(...TABS.filter((t) => !t.bottom).map(mk));
   $('#rail-bottom').replaceChildren(...TABS.filter((t) => t.bottom).map(mk));
 }
@@ -86,16 +103,29 @@ deck.on('fs', (on) => { if (!DECK_WIN) { S.fs = on; renderDeck(); } });
 deck.on('cfg', (cfg) => {
   if (!S.cfg) return;
   if (cfg.activeProfile !== S.cfg.activeProfile) { S.stack = ['root']; S.sel = null; }
-  S.cfg = cfg; applyTheme(); routeMic(); if (S.tab !== 'stats') renderView();
+  S.cfg = cfg; track(); applyTheme(); routeMic(); if (S.tab !== 'stats') renderView();
 });
 addEventListener('keydown', (e) => {
   if (e.key === 'F11' && S.tab === 'deck') { e.preventDefault(); setFullscreen(!S.fs); }
+  if (DECK_WIN || !S.cfg || e.target.closest('dialog, textarea, input:not([type=checkbox]):not([type=range]):not([type=color])')) return;
+  const k = e.key.toLowerCase(), ctrl = e.ctrlKey && !e.altKey, key = e.target.closest('.key');
+  if (ctrl && (k === 'z' || k === 'y') && ['deck', 'profiles'].includes(S.tab)) { e.preventDefault(); travel(k === 'y' || e.shiftKey); }
+  else if (key && (k === 'enter' || k === ' ')) { e.preventDefault(); if (!e.repeat) key.click(); }
+  else if (S.tab !== 'deck' || S.mode !== 'edit' || S.sel == null || e.target.closest('select')) return;
+  else if (k === 'delete') clearKey(S.sel);
+  else if (ctrl && k === 'c') copyKey(S.sel);
+  else if (ctrl && k === 'v') pasteKey(S.sel);
 });
+// ridisegnare ricrea i tasti: chi usa la tastiera non deve perdere il posto
+function keepFocus(draw) {
+  const a = document.activeElement, i = a && a.classList.contains('key') ? a.dataset.i : null; draw();
+  const el = i != null && $(`.key[data-i="${i}"]`); if (el) el.focus({ preventScroll: true });
+}
 function renderView() {
   if (typeof dragCleanup === 'function' && S.tab !== 'deck') dragCleanup();
   const t = TABS.find((x) => x.id === S.tab) || TABS[0];
   document.body.classList.toggle('edit', S.mode === 'edit'); document.body.classList.toggle('run', S.mode === 'run');
-  const v = $('#view'); v.replaceChildren(); t.render(v);
+  const v = $('#view'); keepFocus(() => { v.replaceChildren(); t.render(v); });
 }
 
 // ---------- Campi dinamici (generati dallo schema delle azioni) ----------
@@ -108,7 +138,7 @@ function fieldInput(f, s, onChange) {
     case 'textarea': return field(f, h('textarea', { value: val, oninput: (e) => set(e.target.value) }));
     case 'number': return field(f, h('input', { type: 'number', value: val, min: f.min, max: f.max, oninput: (e) => set(Number(e.target.value)) }));
     case 'hotkey': {
-      const inp = h('input', { value: val, placeholder: f.placeholder || '', oninput: (e) => set(e.target.value) });
+      const inp = h('input', { value: val, placeholder: f.placeholder || '', [f.lazy ? 'onchange' : 'oninput']: (e) => set(e.target.value.trim()) }); // lazy: solo a scrittura finita
       const rec = h('button', { class: 'btn', title: 'Premi il tasto o la combinazione da assegnare', onclick: () => {
         rec.textContent = 'Premi un tasto…';
         const stop = () => { removeEventListener('keydown', onKey, true); removeEventListener('keyup', onKey, true); rec.removeEventListener('blur', stop); rec.textContent = 'Registra'; };
@@ -170,10 +200,12 @@ const WIDGETS = {
 
 function keyEl(k, i, virtual) {
   const f = k ? face(k) : {};
-  const el = h('div', { class: 'key' + (isEmptyKey(k) ? ' empty' : '') + (S.mode === 'edit' && S.sel === i && S.tab === 'deck' ? ' sel' : ''), 'data-i': i });
+  const el = h('div', { class: 'key' + (isEmptyKey(k) ? ' empty' : '') + (S.mode === 'edit' && S.sel === i && S.tab === 'deck' ? ' sel' : ''), 'data-i': i, role: 'button', 'aria-label': (f.title || (WIDGETS[f.widget] || {}).label || (isEmptyKey(k) ? 'Vuoto' : 'Senza titolo')) + ', tasto ' + (i + 1) });
+  if (isEmptyKey(k) && S.mode === 'run') return el;
+  el.tabIndex = 0;
   if (isEmptyKey(k)) return el;
   if (k.span === 2) el.classList.add('span2');
-  if (f.bg && f.bg !== '#1c1c1e') el.style.background = f.bg; if (f.fg && f.fg !== '#ffffff') el.style.color = f.fg;
+  if (f.bg) el.style.background = f.bg; if (f.fg) el.style.color = f.fg;
   if (k.span === 2 && METERS[k.widget]) { el.append(meterEl(k)); if (k.toggle) el.append(h('div', { class: 'badge' }, '⇄')); return el; }
   if (f.icon) el.append(h('div', { class: 'ico' }, iconEl(f.icon, 30)));
   // un'immagine scelta a mano riempie il tasto; le icone prese dai programmi (iconAuto) restano piccole
@@ -208,7 +240,7 @@ function renderGrid() {
     if (el.classList.contains('span2') && !spanOk(i)) el.classList.remove('span2');
     els.push(el);
   }
-  g.replaceChildren(...els);
+  keepFocus(() => g.replaceChildren(...els));
   renderCrumbs();
 }
 function renderCrumbs() {
@@ -227,11 +259,11 @@ function updWidgets() {
 setInterval(updWidgets, 500);
 deck.on('live', (s) => { S.live = s; updWidgets(); });
 
-async function pressKey(i) {
-  const pg = page(); const k = pg.keys[i]; if (isEmptyKey(k)) return;
+async function pressKey(i, pg = page()) {
+  const k = pg.keys[i]; if (isEmptyKey(k)) return;
   if (k.widget === 'spotify') deck.spotifyCmd('toggle');
   if (k.widget === 'mic' && !(k.actions || []).length) { deck.runKey({ actions: [{ type: 'mic-toggle', settings: {} }] }); }
-  const el = document.querySelector(`.key[data-i="${i}"]`); if (el) { el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 120); }
+  const el = pg === page() && document.querySelector(`.key[data-i="${i}"]`); if (el) { el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 120); }
   if (k.widget === 'stopwatch') { k._acc = k._acc || 0; if (k._t0) { k._acc += Date.now() - k._t0; k._t0 = 0; } else k._t0 = Date.now(); }
   const toRun = { actions: k.actions, toggle: k.toggle, state: k.state, alt: k.alt };
   const flip = k.toggle;
@@ -239,6 +271,10 @@ async function pressKey(i) {
   if (flip || k.widget === 'stopwatch') save();
   await deck.runKey(toRun);
 }
+
+// Scorciatoia globale di un tasto
+deck.on('press', ({ page: id, i }) => { const pg = S.cfg && profile().pages[id]; if (pg) pressKey(i, pg); });
+deck.on('update', (v) => { S.update = v; toast(`È uscito DeckForge ${v}: lo trovi in Impostazioni, sezione Info`); if (S.tab === 'settings') renderView(); });
 
 // Navigazione richiesta dalle azioni
 deck.on('nav', (n) => {
@@ -264,12 +300,16 @@ function addAction(k, type) {
   const t = target(k); t.actions = t.actions || []; t.actions.push({ type, settings: newSettings(def) }); save();
 }
 
+const copyKey = (i) => { S.clip = clone(page().keys[i] || newKey()); delete S.clip.hotkey; }; // una scorciatoia globale vale per un tasto solo
+const pasteKey = (i) => { if (!S.clip) return; page().keys[i] = clone(S.clip); save(); renderView(); };
+const clearKey = (i) => { delete page().keys[i]; save(); renderView(); };
+
 function editor() {
   const wrap = h('div', { id: 'editor', class: 'sec' });
   if (S.sel == null) { wrap.append(h('p', { class: 'hint' }, 'Seleziona un tasto per modificarlo. Trascina azioni dalla libreria, oppure trascina un programma / suono / immagine dal tuo PC direttamente sul tasto.')); return wrap; }
   const pg = page(); const k = pg.keys[S.sel] || (pg.keys[S.sel] = newKey());
   const t = target(k); const refresh = () => { save(); renderGrid(); };
-  wrap.append(h('div', { class: 'row' }, h('b', { class: 'grow' }, `Tasto ${S.sel + 1}`), h('button', { class: 'btn sm', onclick: () => pressKey(S.sel) }, [I('play', 13), 'Prova']), h('button', { class: 'btn sm danger', onclick: () => { delete pg.keys[S.sel]; S.sel = null; save(); renderView(); } }, 'Svuota')));
+  wrap.append(h('div', { class: 'row' }, h('b', { class: 'grow' }, `Tasto ${S.sel + 1}`), h('button', { class: 'btn sm', onclick: () => pressKey(S.sel) }, [I('play', 13), 'Prova']), h('button', { class: 'btn sm danger', title: 'Canc', onclick: () => { const i = S.sel; S.sel = null; clearKey(i); } }, 'Svuota')));
   wrap.append(h('label', { class: 'row', style: { margin: '8px 0' } }, h('input', { type: 'checkbox', checked: !!k.toggle, onchange: (e) => { k.toggle = e.target.checked; k.alt = k.alt || { title: '', icon: '', actions: [] }; S.st = 0; save(); renderView(); } }), 'Interruttore (2 stati)'));
   if (k.toggle) wrap.append(h('div', { class: 'seg' }, [0, 1].map((n) => h('button', { class: 'btn' + (S.st === n ? ' on' : ''), onclick: () => { S.st = n; renderView(); } }, `Stato ${n + 1}`))));
   const txt = (key, label, ph) => h('div', { class: 'field' }, h('label', null, label), h('input', { value: t[key] || '', placeholder: ph || '', oninput: (e) => { t[key] = e.target.value; refresh(); } }));
@@ -282,6 +322,7 @@ function editor() {
   wrap.append(h('div', { class: 'row' }, col('bg', 'Sfondo', themeVar('--key')), col('fg', 'Icona / testo', themeVar('--keyfg')), h('button', { class: 'btn sm', title: 'Colori del tema', onclick: () => { t.bg = ''; t.fg = ''; refresh(); renderView(); } }, 'Reimposta')));
   wrap.append(h('div', { class: 'field' }, h('label', null, 'Widget dinamico'), h('select', { onchange: (e) => { k.widget = e.target.value || undefined; if (k.widget !== 'spotify' && !METERS[k.widget]) delete k.span; refresh(); renderView(); } }, h('option', { value: '' }, 'Nessuno'), Object.entries(WIDGETS).map(([id, w]) => h('option', { value: id, selected: k.widget === id }, w.label)))));
   if (k.widget === 'spotify' || METERS[k.widget]) wrap.append(h('div', { class: 'field' }, h('label', null, 'Dimensione widget'), h('select', { onchange: (e) => { k.span = Number(e.target.value) === 2 ? 2 : undefined; save(); renderView(); } }, h('option', { value: 1, selected: k.span !== 2 }, 'Standard (1×1)'), h('option', { value: 2, selected: k.span === 2 }, 'Grande (2×2)'))), h('div', { class: 'hint' }, k.widget === 'spotify' ? 'Mostra il brano di Spotify (app desktop aperta). Click sul widget: play/pausa.' : 'In formato grande mostra anche il grafico dell\'ultimo minuto.' + (k.widget === 'temp' ? ' La temperatura della CPU (e delle GPU non NVIDIA) richiede LibreHardwareMonitor avviato con il server web (porta 8085).' : '')));
+  wrap.append(fieldInput({ key: 'hotkey', type: 'hotkey', lazy: true, label: 'Scorciatoia globale: preme questo tasto da qualsiasi programma', placeholder: 'es. ctrl+alt+1' }, k, save));
   wrap.append(h('h3', null, `Azioni${k.toggle ? ` (stato ${S.st + 1})` : ''} — eseguite in sequenza`));
   const list = t.actions = t.actions || [];
   if (!list.length) wrap.append(h('p', { class: 'hint' }, 'Nessuna azione. Cliccane una dalla libreria o trascinala sul tasto.'));
@@ -350,9 +391,10 @@ function deckTab(v) {
     h('span', { class: 'grow' }),
     h('span', { class: 'hint' }, I('sun', 15)), h('input', { type: 'range', min: 20, max: 100, value: S.cfg.settings.brightness, style: { width: '110px' }, oninput: (e) => { S.cfg.settings.brightness = +e.target.value; setDim(); save(); } }),
     fsControls(),
-    DECK_WIN ? null : h('button', { class: 'btn primary', onclick: () => { S.mode = S.mode === 'edit' ? 'run' : 'edit'; renderView(); } }, S.mode === 'edit' ? [I('play', 14), 'Esegui'] : [I('edit', 14), 'Modifica']));
+    DECK_WIN ? null : h('button', { class: 'btn primary', onclick: () => { S.mode = S.cfg.settings.mode = S.mode === 'edit' ? 'run' : 'edit'; save(); renderView(); } }, S.mode === 'edit' ? [I('play', 14), 'Esegui'] : [I('edit', 14), 'Modifica']));
   const grid = h('div', { id: 'grid', class: 'grid' });
-  const stage = h('div', { class: 'stage' }, top, h('div', { id: 'crumbs', class: 'crumbs' }), h('div', { class: 'deckwrap' }, h('div', { class: 'device' }, grid)));
+  const history = [['undo', 'Annulla (Ctrl+Z)', false], ['redo', 'Ripeti (Ctrl+Y)', true]].map(([ic, title, redo]) => h('button', { title, 'aria-label': title, onclick: () => travel(redo) }, I(ic, 16)));
+  const stage = h('div', { class: 'stage' }, top, h('div', { class: 'row' }, h('div', { id: 'crumbs', class: 'crumbs grow' }), S.mode === 'edit' && !DECK_WIN ? h('div', { class: 'crumbs' }, history) : null), h('div', { class: 'deckwrap' }, h('div', { class: 'device' }, grid)));
   v.append(h('div', { class: 'deckview' }, stage, S.mode === 'edit' && !DECK_WIN ? h('aside', { class: 'side' }, editor(), library()) : null));
   renderGrid();
 
@@ -366,13 +408,14 @@ function deckTab(v) {
     S.sel = i; S.st = 0; renderView();
   };
   grid.ondblclick = (e) => {
-    const i = idx(e); if (i == null || S.mode !== 'edit') return; const k = page().keys[i];
+    const i = idx(e); if (i == null) return; const k = page().keys[i];
+    if (S.mode === 'run') { if (k && k.widget === 'stopwatch') { k._acc = 0; k._t0 = 0; save(); updWidgets(); } return; }
     const f = k && [...(k.actions || []), ...((k.alt && k.alt.actions) || [])].find((a) => a.type === 'folder');
     if (f) deck_emitNav({ type: 'folder', id: f.settings.folderId, name: f.settings.name });
   };
   grid.oncontextmenu = (e) => {
-    e.preventDefault(); const i = idx(e); if (i == null) return; const pg = page();
-    showCtx(e.clientX, e.clientY, [['Esegui', () => pressKey(i)], ['Copia', () => { S.clip = clone(pg.keys[i] || newKey()); }], ['Incolla', () => { if (S.clip) { pg.keys[i] = clone(S.clip); save(); renderView(); } }], ['Svuota', () => { delete pg.keys[i]; save(); renderView(); }]]);
+    e.preventDefault(); const i = idx(e); if (i == null || S.mode === 'run') return; // su touch la pressione lunga aprirebbe "Svuota"
+    showCtx(e.clientX, e.clientY, [['Esegui', () => pressKey(i)], ['Copia', () => copyKey(i)], ['Incolla', () => pasteKey(i)], ['Svuota', () => clearKey(i)]]);
   };
   // Trascinamento tasti: attivo solo in modalità Modifica; Ctrl/Alt = copia invece di scambia
   if (dragCleanup) dragCleanup();
@@ -404,7 +447,7 @@ function deckTab(v) {
     if (!tEl) return renderGrid();
     const to = Number(tEl.dataset.i); if (to === from) return renderGrid();
     const pg = page();
-    if (e.ctrlKey || e.altKey) pg.keys[to] = clone(pg.keys[from]);
+    if (e.ctrlKey || e.altKey) { pg.keys[to] = clone(pg.keys[from]); delete pg.keys[to].hotkey; }
     else { const tmp = pg.keys[to]; pg.keys[to] = pg.keys[from]; if (tmp && !isEmptyKey(tmp)) pg.keys[from] = tmp; else delete pg.keys[from]; }
     S.sel = to; save(); renderView();
   };
@@ -414,13 +457,9 @@ function deckTab(v) {
   grid.ondragover = (e) => { e.preventDefault(); document.querySelectorAll('.key.over').forEach((x) => x.classList.remove('over')); const el = e.target.closest('.key'); if (el) el.classList.add('over'); };
   grid.ondrop = async (e) => {
     e.preventDefault(); const i = idx(e); if (i == null) return; const pg = page(); const dt = e.dataTransfer;
-    const act = dt.getData('text/deck-action'); const from = dt.getData('text/deck-key');
+    const act = dt.getData('text/deck-action');
     if (act) { const k = pg.keys[i] || (pg.keys[i] = newKey()); S.sel = i; S.st = 0; addAction(k, act); renderView(); }
-    else if (from !== '') {
-      const f = Number(from); if (f === i) return renderGrid();
-      if (e.ctrlKey || e.altKey) pg.keys[i] = clone(pg.keys[f]); else { const tmp = pg.keys[i]; pg.keys[i] = pg.keys[f]; if (tmp) pg.keys[f] = tmp; else delete pg.keys[f]; }
-      S.sel = i; save(); renderView();
-    } else if (dt.files.length) await dropFile(i, deck.pathFor(dt.files[0]));
+    else if (dt.files.length) await dropFile(i, deck.pathFor(dt.files[0]));
   };
 }
 const deck_emitNav = (n) => { const p = profile(); if (!p.pages[n.id]) p.pages[n.id] = { name: n.name || 'Cartella', keys: {} }; S.stack.push(n.id); S.sel = null; renderView(); };
@@ -487,11 +526,12 @@ async function appsTab(v) {
   v.append(h('div', { class: 'page' }, h('h2', null, I('layers', 20), 'Programmi installati'), h('p', { class: 'hint' }, 'Tutti i programmi del PC (menu Start e app di Windows). Clic per avviare, "Tasto" per assegnarli al tasto selezionato nel Deck.'),
     h('div', { class: 'row', style: { margin: '12px 0' } }, q, h('button', { class: 'btn', onclick: async () => { box.replaceChildren(h('p', { class: 'hint' }, 'Aggiornamento…')); draw(await loadApps(true)); } }, 'Aggiorna')), box));
   const draw = (apps) => box.replaceChildren(...appRows(apps, q.value, launch, assign));
-  const apps = await loadApps(); draw(apps); q.oninput = () => draw(apps);
+  const apps = await loadApps(); draw(apps); q.oninput = () => draw(appsList);
 }
 
 // ---------- Scheda: Suoni ----------
-async function soundsTab(v) {
+async function soundsTab(view) {
+  const v = h('div'); view.append(v); // se intanto si cambia scheda, il risultato finisce in un contenitore già tolto
   const files = await deck.listSounds(); let current = null;
   const listEl = h('div');
   const stop = () => { if (current) { current.pause(); current = null; } };
@@ -509,6 +549,20 @@ async function soundsTab(v) {
 }
 
 // ---------- Scheda: Profili ----------
+// Le cartelle svuotate restano nel profilo (si possono ancora incollare) ma non devono finire in un file da condividere
+function withoutOrphans(p) {
+  const c = clone(p), used = new Set(['root']);
+  const walk = (o) => { if (!o || typeof o !== 'object') return; const id = o.type === 'folder' && o.settings && o.settings.folderId; if (id && !used.has(id)) { used.add(id); walk(c.pages[id]); } Object.values(o).forEach(walk); };
+  walk(c.pages.root); Object.keys(c.pages).forEach((id) => { if (!used.has(id)) delete c.pages[id]; });
+  return c;
+}
+// I profili importati cambiano id: i tasti "Cambia profilo" devono seguirli
+const exportFile = (name, profiles, extra) => deck.exportProfile({ name, profiles: profiles.map(withoutOrphans), ...extra }).then((ok) => ok && toast('Esportato, con i suoni e le icone usati')).catch((e) => toast('Esportazione non riuscita: ' + e.message, true));
+function addImported(list) {
+  const ids = new Map(); for (const p of list) { const old = p.id; p.id = uid(); ids.set(old, p.id); }
+  const relink = (o) => { if (!o || typeof o !== 'object') return; if (o.type === 'profile' && o.settings && ids.has(o.settings.profileId)) o.settings.profileId = ids.get(o.settings.profileId); Object.values(o).forEach(relink); };
+  for (const p of list) { relink(p.pages); S.cfg.profiles.push(p); }
+}
 function profilesTab(v) {
   const page_ = h('div', { class: 'page' }, h('h2', null, [I('user', 20), 'Profili']), h('p', { class: 'hint' }, 'Ogni profilo ha le sue pagine di tasti. Puoi cambiare profilo anche da un tasto o dall\'icona nella tray.'));
   const act = (label, fn, cls = '') => h('button', { class: 'btn sm ' + cls, onclick: fn }, label);
@@ -517,7 +571,7 @@ function profilesTab(v) {
     act('Usa', () => { S.cfg.activeProfile = p.id; S.stack = ['root']; save(); renderView(); }),
     act('Rinomina', async () => { const n = await askText('Nome profilo', p.name); if (n) { p.name = n; save(); renderView(); } }),
     act('Duplica', () => { const c = clone(p); c.id = uid(); c.name = p.name + ' (copia)'; S.cfg.profiles.push(c); save(); renderView(); }),
-    act('Esporta', () => deck.exportProfile(p)),
+    act('Esporta', () => exportFile(p.name, [p])),
     act('Elimina', () => { if (S.cfg.profiles.length < 2) return toast('Serve almeno un profilo', true); if (!confirm(`Eliminare "${p.name}"?`)) return; S.cfg.profiles = S.cfg.profiles.filter((x) => x !== p); if (S.cfg.activeProfile === p.id) S.cfg.activeProfile = S.cfg.profiles[0].id; save(); renderView(); }, 'danger'))));
   const sizes = [['Mini 3×2', 3, 2], ['Standard 5×3', 5, 3], ['Plus 4×2', 4, 2], ['XL 8×4', 8, 4]];
   const cur = profile();
@@ -531,7 +585,7 @@ function profilesTab(v) {
       cur.fit === false ? row('Grandezza tasto', 'In pixel', h('div', { class: 'row' }, h('input', { type: 'range', min: 48, max: 200, value: cur.size || 84, style: { width: '140px' }, oninput: (e) => { cur.size = +e.target.value; e.target.nextSibling.textContent = e.target.value + ' px'; save(); } }), h('span', { class: 'hint' }, (cur.size || 84) + ' px'))) : null));
   page_.append(h('h3', null, 'Nuovo / importa'), h('div', { class: 'row' },
     h('button', { class: 'btn primary', onclick: async () => { const n = await askText('Nome del nuovo profilo', 'Nuovo profilo'); if (!n) return; S.cfg.profiles.push({ id: uid(), name: n, cols: cur.cols, rows: cur.rows, pages: { root: { name: 'Home', keys: {} } } }); save(); renderView(); } }, [I('plus', 15), 'Nuovo profilo']),
-    h('button', { class: 'btn', onclick: async () => { try { const list = await deck.importProfile(); if (!list) return; for (const p of list) { p.id = uid(); S.cfg.profiles.push(p); } save(); renderView(); } catch (e) { toast(e.message.replace(/^.*?Error: /, ''), true); } } }, [I('download', 15), 'Importa'])));
+    h('button', { class: 'btn', onclick: async () => { try { const list = await deck.importProfile(); if (!list) return; addImported(list); save(); renderView(); } catch (e) { toast(e.message, true); } } }, [I('download', 15), 'Importa'])));
   v.append(page_);
 }
 
@@ -540,6 +594,7 @@ function pluginsTab(v) {
   const groups = {}; S.actions.forEach((a) => (groups[a.plugin || 'core'] = groups[a.plugin || 'core'] || []).push(a));
   v.append(h('div', { class: 'page' }, h('h2', null, [I('box', 20), 'Plugin e azioni']),
     h('p', { class: 'hint' }, `${S.plugins.length} plugin, ${S.actions.length} azioni. Per aggiungere funzioni: python tools/new_plugin.py nome --user crea un plugin in DeckForgeData/plugins (caricato al riavvio, nessuna ricompilazione).`),
+    S.pluginErrors.map((x) => h('div', { class: 'card', role: 'alert', style: { padding: '12px 16px', borderColor: 'var(--danger)' } }, h('b', null, `${x.name}: non caricato`), h('div', { class: 'hint', style: { marginTop: '4px' } }, x.message))),
     h('div', { class: 'row', style: { margin: '10px 0' } }, h('button', { class: 'btn', onclick: () => deck.openData() }, [I('folderopen', 15), 'Apri cartella dati'])),
     Object.entries(groups).map(([p, acts]) => h('div', { class: 'card' }, h('b', null, p), h('div', { class: 'hint', style: { marginTop: '4px' } }, acts.map((a) => a.name).join('  ·  '))))));
 }
@@ -547,7 +602,6 @@ function pluginsTab(v) {
 // ---------- Scheda: Impostazioni ----------
 function settingsTab(v) {
   const s = S.cfg.settings; const apply = () => { save(); deck.applySettings(s); };
-  const row = (title, sub, ctl) => h('div', { class: 'setting' }, h('div', null, title, h('small', null, sub)), h('div', { class: 'ctl' }, ctl));
   const chk = (key) => h('input', { type: 'checkbox', checked: !!s[key], onchange: (e) => { s[key] = e.target.checked; apply(); } });
   v.append(h('div', { class: 'page' }, h('h2', null, [I('settings', 20), 'Impostazioni']),
     h('h3', null, 'Avvio'),
@@ -556,9 +610,10 @@ function settingsTab(v) {
       row('Avvio ridotto', 'Parte nascosto nella tray, senza aprire la finestra', chk('startHidden')),
       row('Riapri a schermo intero', 'Se alla chiusura lo schermo intero era aperto, lo riapre all\'avvio sullo stesso schermo', chk('restoreFs')),
       row('Chiudi nella tray', 'La X nasconde la finestra; i tasti e l\'audio restano attivi', chk('closeToTray')),
-      row('Scorciatoia per mostrare/nascondere', 'Formato Electron, es. Ctrl+Alt+D (vuoto = nessuna)', h('input', { value: s.showHotkey, placeholder: 'Ctrl+Alt+D', onchange: (e) => { s.showHotkey = e.target.value.trim(); apply(); } }))),
+      row('Scorciatoia per mostrare/nascondere', 'Funziona da qualsiasi programma (vuoto = nessuna)', fieldInput({ key: 'showHotkey', type: 'hotkey', lazy: true, placeholder: 'es. ctrl+alt+d' }, s, save).lastChild),
+      row('Avvisa delle nuove versioni', 'Una volta al giorno chiede a GitHub qual è l\'ultima versione. Non scarica nulla', chk('updates'))),
     h('h3', null, 'Soundboard'),
-    soundCard(s, row),
+    soundCard(s),
     h('h3', null, 'Tema'),
     h('div', { class: 'themes' }, THEMES.map(([id, name]) => h('button', { class: 'theme' + ((s.theme || 'dark') === id ? ' on' : ''), 'data-theme': id, style: { color: 'var(--text)' }, onclick: () => { s.theme = id; applyTheme(); save(); renderView(); } }, h('div', { class: 'sw' }, ['--bg', '--panel2', '--key', '--accent'].map((v2) => h('i', { class: 'sw-' + v2.slice(2) }))), name))),
     h('h3', null, 'Sfondo'),
@@ -566,28 +621,34 @@ function settingsTab(v) {
       row('Immagine di sfondo', 'Si adatta da sola alla finestra (riempie lo spazio, anche a schermo intero)', h('div', { class: 'row' },
         h('button', { class: 'btn', onclick: async () => { const r = await deck.pickFile({ filters: [{ name: 'Immagini', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }], copyTo: 'backgrounds' }); if (r) { s.bgImage = r; save(); applyTheme(); renderView(); } } }, [I('folderopen', 15), 'Scegli']),
         s.bgImage ? h('button', { class: 'btn danger', onclick: () => { delete s.bgImage; save(); applyTheme(); renderView(); } }, 'Rimuovi') : null)),
-      row('Visibilità sfondo', 'Trasparenza dell\'immagine: più bassa = più discreta sopra il colore del tema', h('input', { type: 'range', min: 5, max: 100, value: s.bgOpacity ?? 100, oninput: (e) => { s.bgOpacity = +e.target.value; applyTheme(); }, onchange: save })),
-      row('Sfocatura sfondo', 'Utile con immagini molto dettagliate', h('input', { type: 'range', min: 0, max: 30, value: s.bgBlur || 0, oninput: (e) => { s.bgBlur = +e.target.value; applyTheme(); }, onchange: save }))),
+      row('Visibilità sfondo', 'Trasparenza dell\'immagine: più bassa = più discreta sopra il colore del tema', h('input', { type: 'range', min: 5, max: 100, value: s.bgOpacity ?? 100, oninput: (e) => { s.bgOpacity = +e.target.value; applyTheme(); }, onchange: () => save() })),
+      row('Sfocatura sfondo', 'Utile con immagini molto dettagliate', h('input', { type: 'range', min: 0, max: 30, value: s.bgBlur || 0, oninput: (e) => { s.bgBlur = +e.target.value; applyTheme(); }, onchange: () => save() }))),
     h('h3', null, 'Aspetto'),
     h('div', { class: 'card' },
       row('Colore accento', 'Sostituisce quello del tema', h('div', { class: 'row' }, h('input', { type: 'color', value: s.accent || themeVar('--accent'), onchange: (e) => { s.accent = e.target.value; applyTheme(); save(); } }), h('button', { class: 'btn sm', onclick: () => { s.accent = ''; applyTheme(); save(); renderView(); } }, 'Tema'))),
       row('Luminosità tasti', 'Si regola anche dalla scheda Deck', h('input', { type: 'range', min: 20, max: 100, value: s.brightness, oninput: (e) => { s.brightness = +e.target.value; save(); } }))),
     h('h3', null, 'YouTube'),
     h('div', { class: 'card' }, row('yt-dlp', 'Necessario per importare l\'audio dai video YouTube', (() => { const lbl = h('span', { class: 'hint' }, '…'); let inst = false; const b = h('button', { class: 'btn', onclick: async () => { if (!confirm(inst ? 'Aggiornare yt-dlp all\'ultima versione? (scarica da github.com/yt-dlp/yt-dlp)' : 'Scaricare yt-dlp (circa 18 MB) da github.com/yt-dlp/yt-dlp?')) return; b.disabled = true; try { if (inst) { const r = await deck.ytUpdate(); toast(r.text || 'yt-dlp aggiornato', !r.ok); } else { await deck.ytInstall(); toast('yt-dlp installato'); } } catch (e) { toast('Operazione non riuscita: ' + e.message, true); } b.disabled = false; renderView(); } }, 'Scarica'); deck.ytStatus().then((st) => { inst = st.installed; lbl.textContent = st.installed ? 'Versione ' + (st.version || '?') : 'Non installato'; b.textContent = st.installed ? 'Aggiorna' : 'Scarica'; }); return h('div', { class: 'row' }, lbl, b); })())),
+    h('h3', null, 'OBS'),
+    h('div', { class: 'card' },
+      row('Indirizzo', 'In OBS: Strumenti → Impostazioni server WebSocket → Abilita', h('input', { value: s.obsAddress || '', placeholder: '127.0.0.1:4455', onchange: (e) => { s.obsAddress = e.target.value.trim(); save(); } })),
+      row('Password', 'Resta su questo PC: non finisce nei file esportati', h('div', { class: 'row' }, h('input', { type: 'password', value: s.obsPassword || '', onchange: (e) => { s.obsPassword = e.target.value; save(); } }),
+        h('button', { class: 'btn', onclick: async () => { clearTimeout(saveT); try { await deck.saveConfig(S.cfg); toast('Collegato a OBS ' + await deck.obsTest()); } catch (e) { toast(e.message, true); } } }, 'Prova')))),
     h('h3', null, 'Sistema'),
     h('div', { class: 'card' }, row('Mini statistiche', 'Finestrella sempre in primo piano con CPU, GPU, RAM e rete; si trascina dove vuoi e ricorda la posizione (anche dalla tray)', (() => { const b = h('input', { type: 'checkbox', onchange: (e) => deck.miniToggle(e.target.checked) }); deck.miniState().then((on) => { b.checked = on; }); return b; })())),
     h('h3', null, 'Dati'),
     h('div', { class: 'card' },
       row('Cartella dati', S.dataDir, h('button', { class: 'btn', onclick: () => deck.openData() }, [I('folderopen', 15), 'Apri'])),
-      row('Backup configurazione', 'Esporta tutti i profili in un file', h('button', { class: 'btn', onclick: () => deck.exportProfile({ name: 'DeckForge-backup', profiles: S.cfg.profiles, settings: S.cfg.settings }) }, [I('upload', 15), 'Esporta tutto'])),
-      row('Backup automatici', 'Prima di ogni salvataggio (max 1 ogni 10 min, ultimi 20) in DeckForgeData/backups', (() => { const sel = h('select'); deck.backupList().then((l) => { sel.append(h('option', { value: '' }, l.length ? `${l.length} backup…` : 'Nessun backup')); l.forEach((f) => sel.append(h('option', { value: f }, f.replace(/^config-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)\.json$/, '$3/$2/$1 $4:$5:$6')))); }); return h('div', { class: 'row' }, sel, h('button', { class: 'btn', onclick: async () => { if (!sel.value || !confirm('Ripristinare questo backup? La configurazione attuale verrà salvata a sua volta come backup.')) return; await deck.backupRestore(sel.value); location.reload(); } }, 'Ripristina')); })()),
+      row('Backup configurazione', 'Esporta tutti i profili in un file, con i suoni e le icone usati', h('button', { class: 'btn', onclick: () => exportFile('DeckForge-backup', S.cfg.profiles, { settings: { ...s, obsPassword: undefined } }) }, [I('upload', 15), 'Esporta tutto'])),
+      row('Backup automatici', 'Prima di ogni salvataggio (max 1 ogni 10 min: gli ultimi 20 e uno al giorno per 30 giorni) in DeckForgeData/backups', (() => { const sel = h('select'); deck.backupList().then((l) => { sel.append(h('option', { value: '' }, l.length ? `${l.length} backup…` : 'Nessun backup')); l.forEach((f) => sel.append(h('option', { value: f }, f.replace(/^config-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)\.json$/, '$3/$2/$1 $4:$5:$6')))); }); return h('div', { class: 'row' }, sel, h('button', { class: 'btn', onclick: async () => { if (!sel.value || !confirm('Ripristinare questo backup? La configurazione attuale verrà salvata a sua volta come backup.')) return; try { await deck.backupRestore(sel.value); location.reload(); } catch (e) { toast('Ripristino non riuscito: ' + e.message, true); } } }, 'Ripristina')); })()),
       row('Ripristina predefiniti', 'Cancella profili e impostazioni', h('button', { class: 'btn danger', onclick: async () => { if (!confirm('Ripristinare tutto?')) return; await deck.resetConfig(); location.reload(); } }, 'Ripristina'))),
     h('h3', null, 'Info'),
-    h('div', { class: 'card' }, `DeckForge ${S.info.version} — ${S.info.portable ? 'portable' : 'sviluppo/installato'}`, h('div', { class: 'hint' }, S.info.exe))));
+    h('div', { class: 'card' }, `DeckForge ${S.info.version} — ${S.info.portable ? 'portable' : 'sviluppo/installato'}`, h('div', { class: 'hint' }, S.info.exe),
+      S.update ? h('div', { class: 'row', style: { margin: '8px 0' } }, h('b', { class: 'grow' }, `È disponibile la versione ${S.update}`), h('button', { class: 'btn primary', onclick: () => deck.openUpdate() }, I('download', 15), 'Apri la pagina')) : null)));
 }
 
 // I suoni vanno alle cuffie e al cavo virtuale; Discord usa l'altro capo del cavo come microfono.
-function soundCard(s, row) {
+function soundCard(s) {
   const pick = (key, kind, first) => {
     const sel = h('select', { onchange: (e) => { s[key] = e.target.value; save(); routeMic(); } }, first.map(([v, l]) => h('option', { value: v }, l)));
     navigator.mediaDevices.enumerateDevices().then((list) => {
@@ -615,8 +676,9 @@ function soundCard(s, row) {
 // ---------- Avvio ----------
 window.addEventListener('load', async function boot() {
   const init = await deck.init();
-  Object.assign(S, { cfg: init.config, actions: init.actions, plugins: init.plugins, dataDir: init.dataDir, info: init.info });
+  Object.assign(S, { cfg: init.config, actions: init.actions, plugins: init.plugins, pluginErrors: init.pluginErrors, dataDir: init.dataDir, info: init.info });
   if (init.deckOpen) S.fs = true;
+  if (!DECK_WIN) S.mode = S.cfg.settings.mode || 'edit';
   TABS.push({ id: 'deck', icon: 'grid', title: 'Deck', render: deckTab },
     { id: 'apps', icon: 'layers', title: 'Programmi', render: appsTab },
     { id: 'sounds', icon: 'music', title: 'Suoni', render: soundsTab },
@@ -624,18 +686,18 @@ window.addEventListener('load', async function boot() {
     { id: 'plugins', icon: 'box', title: 'Plugin', render: pluginsTab },
     { id: 'settings', icon: 'settings', title: 'Impostazioni', render: settingsTab, bottom: true });
   document.body.classList.toggle('fs', DECK_WIN);
-  migrateIcons();
+  hist.now = snap(); migrateIcons();
   applyTheme(); renderRail(); renderView();
   routeMic();
   // Ridisegna al primo frame utile e quando la finestra torna visibile (evita pannelli vuoti al primo paint)
   requestAnimationFrame(() => requestAnimationFrame(() => S.tab === 'deck' && renderGrid()));
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.tab === 'deck') renderGrid(); });
 });
-// Migrazione: vecchie emoji -> icone monocolore, colori fissi -> colori del tema
+// Migrazione: vecchie emoji -> icone monocolore
 function migrateIcons() {
   const M = { '🚀': 'rocket', '🌐': 'globe', '🔔': 'bell', '🔕': 'bell-off', '⌨️': 'keyboard', '🔤': 'type', '⏱️': 'clock', '📁': 'folder', '↩️': 'back', '🏠': 'home', '👤': 'user', '🔊': 'vol-up', '🔉': 'vol-down', '🔇': 'mute', '⏯️': 'play-pause', '⏭️': 'next', '⏮️': 'prev', '🔒': 'lock', '🖥️': 'monitor', '📸': 'camera', '📝': 'note', '🧮': 'calc', '📊': 'chart' };
   let changed = false;
-  const fix = (o) => { if (!o) return; if (M[o.icon]) { o.icon = 'i:' + M[o.icon]; changed = true; } if (o.bg === '#1c1c1e' || o.bg === '#2d4a7a') { o.bg = ''; changed = true; } if (o.fg === '#ffffff') { o.fg = ''; changed = true; } };
+  const fix = (o) => { if (!o) return; if (M[o.icon]) { o.icon = 'i:' + M[o.icon]; changed = true; } };
   S.cfg.profiles.forEach((p) => Object.values(p.pages).forEach((pg) => Object.values(pg.keys).forEach((k) => { fix(k); fix(k.alt); })));
   if (changed) save();
 }

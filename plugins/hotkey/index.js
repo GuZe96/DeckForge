@@ -11,8 +11,7 @@ module.exports = (api) => {
     id: "write-text", name: "Scrivi testo", category: "Tastiera", icon: "i:type", description: "",
     fields: [{"key": "text", "label": "Testo", "type": "textarea"}, {"key": "enter", "label": "Premi Invio dopo", "type": "checkbox", "default": false}],
     async execute(s, ctx) {
-    ctx.electron.clipboard.writeText(s.text || '');
-    await ctx.sys.hotkey('ctrl+v');
+    await ctx.paste(s.text || '');
     if (s.enter) { await ctx.sleep(80); await ctx.sys.hotkey('enter'); }
     },
   });

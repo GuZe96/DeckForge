@@ -1,11 +1,11 @@
 'use strict';
 // Scheda "Sistema": statistiche live. I dati arrivano ~1 volta al secondo dal main (core/stats.js),
-// ma l'interfaccia è disegnata a 60 fps: ogni valore viene interpolato verso il target e i grafici
+// ma l'interfaccia è disegnata a 30 fps: ogni valore viene interpolato verso il target e i grafici
 // scorrono in modo continuo, così non ci sono scatti tra un campione e l'altro.
 (() => {
   const SPAN = 60000;       // finestra dei grafici (ms)
   const DELAY = 1100;       // i grafici sono disegnati con ~1 s di ritardo per poter interpolare tra due campioni
-  let ui = null, last = null, raf = 0, prevT = 0;
+  let ui = null, last = null, raf = 0, prevT = 0, hidden = false;
   let anims = [];
   const NS = 'http://www.w3.org/2000/svg';
   const sv = (tag, attrs = {}, ...kids) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); kids.forEach((c) => e.append(c)); return e; };
@@ -100,10 +100,11 @@
   }
 
   function frame(now) {
-    if (!ui || !ui.sysT.isConnected) { raf = 0; return; }
-    const dt = Math.min(0.1, prevT ? (now - prevT) / 1000 : 0.016); prevT = now;
-    for (const a of anims) a(dt, now);
+    if (hidden || !ui || !ui.sysT.isConnected) { raf = 0; return; }
     raf = requestAnimationFrame(frame);
+    if (now - prevT < 30) return; // su uno schermo a 175 Hz ridisegnare sempre costa il 65% di un core
+    const dt = Math.min(0.1, prevT ? (now - prevT) / 1000 : 0.033); prevT = now;
+    for (const a of anims) a(dt, now);
   }
 
   const tempEl = (c, label) => h('div', { class: 'tchip', 'data-lv': level(c, 70, 85) }, h('span', null, label), h('b', null, c.toFixed(0) + '°C'));
@@ -177,6 +178,8 @@
     ui.note.textContent = s.lhm ? 'Sensori: LibreHardwareMonitor' : (c.temp == null || (g && g.temp == null) ? 'Per le temperature precise di CPU/GPU avvia LibreHardwareMonitor con il server web (porta 8085); le NVIDIA usano nvidia-smi.' : '');
   }
 
+  // nella tray o ridotta a icona non si disegna (backgroundThrottling è spento, Chromium non lo fa da solo)
+  deck.on('visible', (on) => { hidden = !on; if (on && !raf) { prevT = 0; raf = requestAnimationFrame(frame); } });
   deck.on('stats', update);
   window.onTabChange = (id, prev) => { if (id === 'stats') deck.statsStart(); else if (prev === 'stats') deck.statsStop(); };
   const render = (v) => { build(v); if (last) update(last); };

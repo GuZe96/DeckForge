@@ -8,9 +8,11 @@ for (let c = 48; c <= 90; c++) if (c <= 57 || c >= 65) KEY_NAMES[c] = String.fro
 for (let i = 0; i <= 9; i++) KEY_NAMES[96 + i] = 'num' + i;
 for (let i = 1; i <= 24; i++) KEY_NAMES[111 + i] = 'f' + i;
 
+const LAYOUT_KEYS = [186, 191, 192, 219, 220, 221, 222, 226]; // ò à è ù ì ' \ < in Italia: cambiano col layout, quindi si salva il codice (vk192)
+
 // null = solo modificatori (si sta ancora componendo) o tasto non supportato
 function comboFromEvent(e) {
-  const k = KEY_NAMES[e.keyCode]; if (!k) return null;
+  const k = KEY_NAMES[e.keyCode] || (LAYOUT_KEYS.includes(e.keyCode) && 'vk' + e.keyCode); if (!k) return null;
   return [e.ctrlKey && 'ctrl', e.shiftKey && 'shift', e.altKey && 'alt', e.metaKey && 'win', k].filter(Boolean).join('+');
 }
 if (typeof module !== 'undefined') module.exports = { KEY_NAMES, comboFromEvent };

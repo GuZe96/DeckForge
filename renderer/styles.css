@@ -41,7 +41,6 @@ h3 { margin:22px 0 8px; font-size:11px; font-weight:600; text-transform:uppercas
 #view { flex:1; min-width:0; height:100vh; overflow:auto; }
 .page { padding:26px 30px; max-width:880px; }
 .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:4px 16px; margin-bottom:10px; }
-.card.pad { padding:12px 16px; }
 .setting { display:flex; justify-content:space-between; align-items:center; gap:16px; padding:11px 0; border-bottom:1px solid var(--line); }
 .setting:last-child { border:0; } .setting small { display:block; color:var(--mute); font-size:12px; }
 .setting .ctl { width:250px; flex:none; display:flex; justify-content:flex-end; gap:8px; }
@@ -99,6 +98,9 @@ dialog label { display:block; margin-bottom:8px; }
 
 .key.dragging { opacity:.25; } .key.ghost { position:fixed; transform:translate(-50%,-50%) scale(1.05); pointer-events:none; z-index:500; opacity:.9; box-shadow:0 10px 30px #0008; }
 body.edit .key:not(.empty) { cursor:grab; }
+
+/* tastiera: si vede quale tasto è attivo */
+.key:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 
 /* Fullscreen borderless: solo la griglia, a tutto schermo */
 body.fs #rail { display:none; }
@@ -162,14 +164,14 @@ body.fs .device { padding:0; }
 .spw .sp-info { width:100%; padding:0 8%; text-align:center; } .spw .sp-t { font-weight:600; font-size:clamp(9px,1vw,12px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
 .spw .sp-a { font-size:clamp(8px,.85vw,11px); opacity:.75; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .spw .sp-play { position:absolute; top:5px; left:5px; background:#0009; border-radius:50%; width:22px; height:22px; display:flex; align-items:center; justify-content:center; }
-.spw:not(.big) { padding-bottom:6px; } .spw .sp-off, .spw:not(.big):not(.nocover) { }
+.spw:not(.big) { padding-bottom:6px; }
 .spw.big { padding:14px; gap:6px; } .spw.big .sp-info { padding:0; text-align:left; } .spw.big .sp-t { font-size:clamp(13px,1.6vw,22px); } .spw.big .sp-a { font-size:clamp(11px,1.2vw,15px); }
 .sp-prog { width:100%; height:4px; border-radius:3px; background:#fff4; overflow:hidden; } .sp-prog div { height:100%; background:#fff; }
 .sp-time { width:100%; display:flex; justify-content:space-between; font-size:11px; opacity:.75; font-variant-numeric:tabular-nums; }
 .sp-ctl { display:flex; gap:18px; align-items:center; } .sp-b { background:none; border:0; color:#fff; cursor:pointer; padding:6px; border-radius:50%; } .sp-b:hover { background:#fff3; }
 body.edit .sp-b { pointer-events:none; }
 
-/* Scheda Sistema: animazioni guidate da JS (60 fps), qui solo entrata e finiture */
+/* Scheda Sistema: animazioni guidate da JS (30 fps), qui solo entrata e finiture */
 .ring-arc { transition:stroke .4s !important; }
 .bar-fill { width:100% !important; transform-origin:left center; transform:scaleX(0); transition:background .4s !important; will-change:transform; }
 .core-fill { height:100% !important; transform-origin:center bottom; transform:scaleY(.03); transition:background .4s !important; will-change:transform; }
@@ -223,7 +225,8 @@ body.glass input, body.glass select, body.glass textarea { background:rgba(255,2
 .key.cover .ico img, .grid.fit .key.cover .ico img { width:100%; height:100%; object-fit:cover; }
 .key.cover .ttl { position:absolute; left:0; right:0; bottom:0; padding:2px 4px; background:rgba(0,0,0,.55); color:#fff; }
 .key.cover .badge { z-index:1; color:#fff; text-shadow:0 0 3px #000; }
-.meter { position:absolute; inset:0; display:flex; flex-direction:column; padding:8% 0 0; color:var(--accent); }
+/* il contenuto si ridisegna ogni secondo: i clic li riceve il tasto, che resta fermo */
+.meter { pointer-events:none; position:absolute; inset:0; display:flex; flex-direction:column; padding:8% 0 0; color:var(--accent); }
 .meter[data-lv=warn] { color:#e6b422; } .meter[data-lv=crit] { color:#e5534b; }
 .mt-head { display:flex; justify-content:space-between; gap:6px; padding:0 8%; color:var(--keyfg); font-size:clamp(10px,calc(var(--k,80px)*.12),18px); white-space:nowrap; }
 .mt-head small { opacity:.65; font-size:.85em; font-variant-numeric:tabular-nums; }

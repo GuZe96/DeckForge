@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Genera i plugin standard (da una tabella dichiarativa), le icone e la config di build.
+"""Genera i plugin standard (da una tabella dichiarativa) e le icone.
 Uso: python tools/scaffold.py   (idempotente: rigenera i file)"""
 import json, struct, zlib, pathlib
 
@@ -56,8 +56,7 @@ PLUGINS = {
       body="await ctx.sys.hotkey(s.keys, Math.max(1, Number(s.times) || 1));"),
     dict(id='write-text', name='Scrivi testo', category='Tastiera', icon='i:type',
       fields=[F('text', 'Testo', 'textarea'), F('enter', 'Premi Invio dopo', 'checkbox', default=False)],
-      body="""ctx.electron.clipboard.writeText(s.text || '');
-    await ctx.sys.hotkey('ctrl+v');
+      body="""await ctx.paste(s.text || '');
     if (s.enter) { await ctx.sleep(80); await ctx.sys.hotkey('enter'); }""")],
   'delay': [dict(id='delay', name='Pausa', category='Flusso', icon='i:clock',
     fields=[F('ms', 'Millisecondi', 'number', default=500, min=0, max=600000)],
@@ -117,6 +116,13 @@ PLUGINS['live'] = [
     body="ctx.live.cmd('mic-toggle');"),
   dict(id='mic-mute', name='Microfono: muta (Windows)', category='Audio', icon='i:mic-off', fields=[], body="ctx.live.cmd('mic-mute');"),
   dict(id='mic-unmute', name='Microfono: riattiva (Windows)', category='Audio', icon='i:mic', fields=[], body="ctx.live.cmd('mic-unmute');"),
+  dict(id='app-volume', name='Volume di un programma', category='Audio', icon='i:vol-up',
+    description='Alza, abbassa o muta un solo programma, senza toccare il volume generale',
+    fields=[F('app', 'Programma (vuoto = quello che stai usando)', placeholder='es. spotify, chrome, discord'),
+            F('op', 'Cosa fare', 'select', default='up', options=[['up', 'Alza'], ['down', 'Abbassa'], ['set', 'Imposta a'], ['mute', 'Muto sì / no']]),
+            F('value', 'Quanto (%)', 'number', default=10, min=0, max=100)],
+    body="""const v = Number(s.value) || 0, op = s.op || 'up';
+    await ctx.live.appVolume(s.app, op === 'set' || op === 'mute' ? op : 'add', op === 'down' ? -v : v);"""),
   dict(id='cond', name='Condizione (se… salta le azioni successive)', category='Flusso', icon='i:layers',
     description="Se la condizione NON è vera, salta le N azioni seguenti. Con 'Inverti' = sì salta quando è vera (come un 'altrimenti').",
     fields=[F('cond', 'Condizione', 'select', default='fg', options=[['fg', "App in primo piano (nome processo)"], ['running', 'Programma in esecuzione (nome.exe)'], ['mic-muted', 'Microfono mutato'], ['time', 'Fascia oraria (22:00-06:00)'], ['cpu', 'CPU sopra % (valore)']]),
@@ -127,6 +133,19 @@ PLUGINS['live'] = [
   dict(id='mini-stats', name='Mini statistiche: mostra / nascondi', category='Sistema', icon='i:pulse', fields=[],
     description='Finestrella sempre in primo piano con CPU, GPU, RAM e rete',
     body="ctx.toggleMini();"),
+]
+
+# OBS Studio (obs-websocket, indirizzo e password in Impostazioni)
+SWITCH = [F('op', 'Cosa fare', 'select', default='Toggle', options=[['Toggle', 'Avvia / ferma'], ['Start', 'Avvia'], ['Stop', 'Ferma']])]
+PLUGINS['obs'] = [
+  dict(id='obs-scene', name='OBS: cambia scena', category='OBS', icon='i:layers', fields=[F('scene', 'Nome della scena', placeholder='come scritto in OBS')],
+    body="await ctx.obs('SetCurrentProgramScene', { sceneName: s.scene || '' });"),
+  dict(id='obs-record', name='OBS: registrazione', category='OBS', icon='i:record', fields=SWITCH, body="await ctx.obs((s.op || 'Toggle') + 'Record');"),
+  dict(id='obs-stream', name='OBS: diretta', category='OBS', icon='i:net', fields=SWITCH, body="await ctx.obs((s.op || 'Toggle') + 'Stream');"),
+  dict(id='obs-mute', name='OBS: muta / riattiva sorgente audio', category='OBS', icon='i:mic-off', fields=[F('input', 'Nome della sorgente', placeholder='es. Mic/Aux')],
+    body="await ctx.obs('ToggleInputMute', { inputName: s.input || '' });"),
+  dict(id='obs-replay', name='OBS: salva replay', category='OBS', icon='i:back', fields=[], body="await ctx.obs('SaveReplayBuffer');"),
+  dict(id='obs-cam', name='OBS: camera virtuale', category='OBS', icon='i:video', fields=[], body="await ctx.obs('ToggleVirtualCam');"),
 ]
 
 TEMPLATE = """// Generato da tools/scaffold.py — puoi modificarlo liberamente (non verrà sovrascritto se rimuovi il plugin dalla tabella).
@@ -151,7 +170,6 @@ def write_plugins():
         body = ''.join(ACTION % (j(a['id']), j(a['name']), j(a['category']), j(a['icon']), j(a.get('description', '')),
                                  j(a['fields']), a['body']) for a in actions)
         (d / 'index.js').write_text(TEMPLATE % body, encoding='utf-8')
-        (d / 'manifest.json').write_text(j({'id': pid, 'name': pid, 'version': '1.0.0', 'actions': [a['id'] for a in actions]}), encoding='utf-8')
     print(f'plugin: {len(PLUGINS)} cartelle, {sum(len(a) for a in PLUGINS.values())} azioni')
 
 
@@ -201,19 +219,5 @@ def write_icons():
     print('icone generate')
 
 
-def write_package():
-    p = ROOT / 'package.json'
-    pkg = json.loads(p.read_text(encoding='utf-8'))
-    pkg.pop('directories', None); pkg.update({'name': 'deckforge', 'description': 'Stream Deck software, portable & espandibile',
-                'main': 'main.js', 'version': '1.0.0'})
-    pkg['scripts'] = {'start': 'electron .', 'test': 'node --test tests/core.test.js', 'dist': 'electron-builder --win portable'}
-    pkg['build'] = {'appId': 'com.deckforge.app', 'productName': 'DeckForge', 'directories': {'output': 'dist'},
-                    'files': ['main.js', 'preload.js', 'core/**', 'plugins/**', 'renderer/**', 'assets/**'],
-                    'win': {'target': 'portable', 'icon': 'assets/icon.ico', 'signAndEditExecutable': False},
-                    'portable': {'artifactName': 'DeckForge-portable.exe'}}
-    p.write_text(json.dumps(pkg, indent=2), encoding='utf-8')
-    print('package.json aggiornato')
-
-
 if __name__ == '__main__':
-    write_plugins(); write_icons(); write_package()
+    write_plugins(); write_icons()

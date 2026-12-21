@@ -1,27 +1,20 @@
 // Spotify (app desktop): brano in riproduzione e controlli tramite le sessioni multimediali di Windows (SMTC).
 // Nessun login né API key: legge la sessione "Spotify" già attiva nel sistema.
-const fs = require('fs');
 const path = require('path');
-const { spawn } = require('child_process');
+const ps = require('./ps');
 
-const PS = String.raw`$ErrorActionPreference = 'SilentlyContinue'
-[Console]::OutputEncoding = [Text.Encoding]::UTF8
-Add-Type -AssemblyName System.Runtime.WindowsRuntime
+const PS = String.raw`Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager,Windows.Media.Control,ContentType=WindowsRuntime]
 $null = [Windows.Storage.Streams.IRandomAccessStreamWithContentType,Windows.Storage.Streams,ContentType=WindowsRuntime]
 $asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation` + "`" + String.raw`1' })[0]
 function Await($op, $type) { $t = $asTask.MakeGenericMethod($type).Invoke($null, @($op)); $null = $t.Wait(-1); $t.Result }
 $mgr = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
-$cacheDir = $args[0]; New-Item -ItemType Directory -Force $cacheDir | Out-Null
-$sr = New-Object IO.StreamReader([Console]::OpenStandardInput())
-$rd = $sr.ReadLineAsync()
-$lastKey = ''; $cover = ''; $n = 0
+New-Item -ItemType Directory -Force $cacheDir | Out-Null
+$lastKey = ''; $cover = ''; $n = 0; $cmd = ''; $wait = 0
 function Find-Session { foreach ($s in $mgr.GetSessions()) { if ($s.SourceAppUserModelId -match 'spotify') { return $s } } return $null }
-while ($true) {
-  $s = Find-Session
-  while ($rd.IsCompleted) {
-    $cmd = $rd.Result; $rd = $sr.ReadLineAsync()
-    if ($cmd -eq 'quit') { exit }
+while (-not $q.IsCompleted) {
+  while ($q.TryTake([ref]$cmd, $wait)) {
+    $wait = 0; $s = Find-Session
     if ($s) {
       switch ($cmd) {
         'toggle' { $null = Await ($s.TryTogglePlayPauseAsync()) ([bool]) }
@@ -30,7 +23,8 @@ while ($true) {
       }
     }
   }
-  if (-not $s) { [Console]::Out.WriteLine('{"app":false}') }
+  $s = Find-Session
+  if (-not $s) { Send '{"app":false}' }
   else {
     $p = Await ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
     $pb = $s.GetPlaybackInfo(); $tl = $s.GetTimelineProperties()
@@ -48,38 +42,20 @@ while ($true) {
       }
     }
     $o = @{ app = $true; title = $p.Title; artist = $p.Artist; album = $p.AlbumTitle; status = [string]$pb.PlaybackStatus; pos = [math]::Round($tl.Position.TotalSeconds); dur = [math]::Round($tl.EndTime.TotalSeconds); cover = $cover }
-    [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress))
+    Send ($o | ConvertTo-Json -Compress)
   }
-  [Console]::Out.Flush()
-  Start-Sleep -Milliseconds 700
+  $wait = 700
 }
 `;
 
 class Spotify {
-  constructor(dataDir) { this.dir = dataDir; this.ps = null; this.last = { app: false }; }
+  constructor(dataDir) { this.cache = path.join(dataDir, 'cache'); this.on = false; this.last = { app: false }; }
   start(emit) {
-    if (this.ps) { emit('spotify', this.last); return; }
-    const dir = path.join(this.dir, 'tools'); fs.mkdirSync(dir, { recursive: true });
-    const file = path.join(dir, 'spotify.ps1'); fs.writeFileSync(file, '﻿' + PS, 'utf8');
-    const c = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', file, path.join(this.dir, 'cache')], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
-    this.ps = c; let buf = '';
-    c.stdout.setEncoding('utf8');
-    c.stdout.on('data', (d) => {
-      buf += d; let i;
-      while ((i = buf.indexOf('\n')) >= 0) {
-        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
-        try { this.last = JSON.parse(line); emit('spotify', this.last); } catch { /* riga parziale */ }
-      }
-    });
-    const gone = () => {
-      if (this.ps !== c) return; // fermato da stop()
-      this.ps = null; this.last = { app: false }; emit('spotify', this.last);
-      this.retry = setTimeout(() => this.start(emit), 3000);
-    };
-    c.on('exit', gone); c.on('error', gone);
-    c.stdin.on('error', () => {});
+    const show = (s) => { this.last = s; emit('spotify', s); };
+    if (this.on) return show(this.last);
+    this.on = true;
+    ps.open('spotify', () => `$cacheDir = '${this.cache.replace(/'/g, "''")}'\n${PS}`, (line) => { try { show(JSON.parse(line)); } catch { /* riga incompleta */ } }, () => show({ app: false }));
   }
-  cmd(name) { if (this.ps && ['toggle', 'next', 'prev'].includes(name)) this.ps.stdin.write(name + '\n'); }
-  stop() { clearTimeout(this.retry); if (this.ps) { try { this.ps.stdin.write('quit\n'); this.ps.kill(); } catch { /* già chiuso */ } this.ps = null; } }
+  cmd(name) { if (['toggle', 'next', 'prev'].includes(name)) ps.send('spotify', name); }
 }
 module.exports = Spotify;

@@ -1,21 +1,28 @@
 // Stato "live" del PC per tasti dinamici, condizioni e profili automatici:
-// microfono (muto?), volume, app in primo piano (PowerShell persistente con Core Audio), CPU e RAM (os).
-// Comandi: mic-toggle, mic-mute, mic-unmute (stdin del PowerShell).
-const fs = require('fs');
+// microfono (muto?), volume, app in primo piano (PowerShell con Core Audio), CPU e RAM (os).
+// Comandi: mic-toggle, mic-mute, mic-unmute; "app id operazione valore nome" = volume di un solo programma.
 const os = require('os');
 const path = require('path');
-const { spawn } = require('child_process');
+const ps = require('./ps');
 
-const PS = String.raw`$ErrorActionPreference = 'SilentlyContinue'
-[Console]::OutputEncoding = [Text.Encoding]::UTF8
-Add-Type -TypeDefinition @'
-using System; using System.Runtime.InteropServices;
+const PS = String.raw`Add-Type -TypeDefinition @'
+using System; using System.Collections.Generic; using System.Diagnostics; using System.Runtime.InteropServices;
 [Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 interface IAudioEndpointVolume { int _0(); int _1(); int _2(); int _3(); int _4(); int _5(); int GetMasterVolumeLevelScalar(out float l); int _7(); int _8(); int _9(); int _10(); int SetMute([MarshalAs(UnmanagedType.Bool)] bool m, ref Guid g); int GetMute([MarshalAs(UnmanagedType.Bool)] out bool m); }
 [Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 interface IMMDevice { int Activate(ref Guid id, int ctx, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o); }
+[Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IMMDeviceCollection { int GetCount(out int n); int Item(int i, out IMMDevice d); }
+[Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IAudioSessionManager2 { int _0(); int _1(); int GetSessionEnumerator(out IAudioSessionEnumerator e); }
+[Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IAudioSessionEnumerator { int GetCount(out int n); int GetSession(int i, [MarshalAs(UnmanagedType.IUnknown)] out object s); }
+[Guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IAudioSessionControl2 { int _0(); int _1(); int _2(); int _3(); int _4(); int _5(); int _6(); int _7(); int _8(); int _9(); int _10(); int GetProcessId(out uint pid); }
+[Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface ISimpleAudioVolume { int SetMasterVolume(float l, ref Guid g); int GetMasterVolume(out float l); int SetMute([MarshalAs(UnmanagedType.Bool)] bool m, ref Guid g); int GetMute([MarshalAs(UnmanagedType.Bool)] out bool m); }
 [Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-interface IMMDeviceEnumerator { int _0(); int GetDefaultAudioEndpoint(int flow, int role, out IMMDevice d); }
+interface IMMDeviceEnumerator { int EnumAudioEndpoints(int flow, int mask, out IMMDeviceCollection c); int GetDefaultAudioEndpoint(int flow, int role, out IMMDevice d); }
 [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class MMDeviceEnumeratorCom {}
 public class Aud {
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
@@ -25,18 +32,36 @@ public class Aud {
   public static int Vol(int flow) { float v; Ep(flow).GetMasterVolumeLevelScalar(out v); return (int)Math.Round(v * 100); }
   // predefinito e predefinito per le comunicazioni (Discord) possono essere due microfoni diversi
   public static void SetMute(int flow, bool m) { var g = Guid.Empty; Ep(flow, 1).SetMute(m, ref g); Ep(flow, 2).SetMute(m, ref g); }
+  // volume di un solo programma, su tutte le uscite attive; restituisce quante sessioni audio ha trovato
+  public static int App(string name, string op, float v) {
+    var pids = new List<uint>(); foreach (var p in Process.GetProcessesByName(name)) pids.Add((uint)p.Id);
+    var g = Guid.Empty; int found = 0, devs; bool mute = true; IMMDeviceCollection all;
+    ((IMMDeviceEnumerator)new MMDeviceEnumeratorCom()).EnumAudioEndpoints(0, 1, out all); all.GetCount(out devs);
+    for (int d = 0; d < devs; d++) {
+      IMMDevice dev; object o; IAudioSessionEnumerator list; int n; var id = typeof(IAudioSessionManager2).GUID;
+      all.Item(d, out dev); if (dev.Activate(ref id, 23, IntPtr.Zero, out o) != 0) continue;
+      ((IAudioSessionManager2)o).GetSessionEnumerator(out list); list.GetCount(out n);
+      for (int i = 0; i < n; i++) {
+        object s; uint pid; list.GetSession(i, out s); ((IAudioSessionControl2)s).GetProcessId(out pid); if (!pids.Contains(pid)) continue;
+        var vol = (ISimpleAudioVolume)s; float now; bool m;
+        if (op == "mute") { if (found == 0) { vol.GetMute(out m); mute = !m; } vol.SetMute(mute, ref g); }
+        else { vol.GetMasterVolume(out now); vol.SetMasterVolume(Math.Max(0f, Math.Min(1f, op == "set" ? v / 100 : now + v / 100)), ref g); }
+        found++;
+      }
+    }
+    return found;
+  }
   public static uint Fg() { uint p; GetWindowThreadProcessId(GetForegroundWindow(), out p); return p; }
 }
 '@
-$sr = New-Object IO.StreamReader([Console]::OpenStandardInput())
-$rd = $sr.ReadLineAsync()
-$lastPid = 0; $fg = ''
-while ($true) {
-  while ($rd.IsCompleted) {
-    $cmd = $rd.Result; $rd = $sr.ReadLineAsync()
-    if ($cmd -eq 'quit') { exit }
+$lastPid = 0; $fg = ''; $cmd = ''; $wait = 0
+while (-not $q.IsCompleted) {
+  while ($q.TryTake([ref]$cmd, $wait)) {
+    $wait = 0
     try {
-      switch ($cmd) {
+      $a = $cmd -split ' ', 5
+      switch ($a[0]) {
+        'app' { $n = 0; try { $n = [Aud]::App($a[4], $a[2], [float]$a[3]) } catch {}; Send (@{ ack = $a[1]; n = $n } | ConvertTo-Json -Compress) }
         'mic-toggle' { [Aud]::SetMute(1, -not [Aud]::Mute(1)) }
         'mic-mute' { [Aud]::SetMute(1, $true) }
         'mic-unmute' { [Aud]::SetMute(1, $false) }
@@ -48,39 +73,27 @@ while ($true) {
   $o = @{ mic = $null; muted = $null; vol = $null; fg = $fg }
   try { $o.mic = [Aud]::Mute(1) } catch {}
   try { $o.muted = [Aud]::Mute(0); $o.vol = [Aud]::Vol(0) } catch {}
-  [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress)); [Console]::Out.Flush()
-  Start-Sleep -Milliseconds 500
+  Send ($o | ConvertTo-Json -Compress)
+  $wait = 500
 }
 `;
 
+const IDLE = { mic: null, muted: null, vol: null, fg: '' };
+const SELF = path.basename(process.execPath, '.exe').toLowerCase();
+
 class Live {
-  constructor(dataDir) { this.dir = dataDir; this.ps = null; this.state = { cpu: 0, ram: 0, mic: null, muted: null, vol: null, fg: '' }; this.prev = os.cpus(); this.fgCbs = []; this.cbs = []; }
+  constructor() { this.state = { cpu: 0, ram: 0, ...IDLE }; this.prev = os.cpus(); this.cbs = []; this.acks = new Map(); this.n = 0; this.lastApp = ''; }
   onChange(fn) { this.cbs.push(fn); }
   start(emit) {
-    this.emit = emit;
-    this.spawnPS();
+    ps.open('live', () => PS, (line) => this.read(line), () => Object.assign(this.state, IDLE));
     this.timer = setInterval(() => { this.cpuTick(); emit('live', this.state); }, 1000);
   }
-  spawnPS() {
-    const dir = path.join(this.dir, 'tools'); fs.mkdirSync(dir, { recursive: true });
-    const file = path.join(dir, 'live.ps1'); fs.writeFileSync(file, '﻿' + PS, 'utf8');
-    const c = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', file], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
-    this.ps = c; let buf = '';
-    c.stdout.setEncoding('utf8');
-    c.stdout.on('data', (d) => {
-      buf += d; let i;
-      while ((i = buf.indexOf('\n')) >= 0) {
-        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
-        try { const o = JSON.parse(line); const old = this.state.fg; Object.assign(this.state, o); if (o.fg !== old) this.cbs.forEach((f) => f(this.state)); } catch { /* riga parziale */ }
-      }
-    });
-    const gone = () => {
-      if (this.ps !== c) return; // fermato da stop()
-      this.ps = null; Object.assign(this.state, { mic: null, muted: null, vol: null, fg: '' });
-      this.retry = setTimeout(() => this.spawnPS(), 3000);
-    };
-    c.on('exit', gone); c.on('error', gone); // senza 'error' un avvio fallito chiude l'app
-    c.stdin.on('error', () => {});
+  read(line) {
+    let o; try { o = JSON.parse(line); } catch { return; }
+    if (o.ack) { const f = this.acks.get(o.ack); if (f) f(o.n); return; }
+    const old = this.state.fg; Object.assign(this.state, o);
+    if (o.fg && o.fg.toLowerCase() !== SELF) this.lastApp = o.fg;
+    if (o.fg !== old) this.cbs.forEach((f) => f(this.state));
   }
   cpuTick() {
     const cur = os.cpus(); let idle = 0, tot = 0;
@@ -90,9 +103,18 @@ class Live {
   }
   cmd(name) {
     if (!/^mic-(toggle|mute|unmute)$/.test(name)) return;
-    if (!this.ps) throw new Error('controllo del microfono non disponibile, riprova tra qualche secondo');
-    this.ps.stdin.write(name + '\n');
+    if (!ps.send('live', name)) throw new Error('controllo del microfono non disponibile, riprova tra qualche secondo');
   }
-  stop() { clearInterval(this.timer); clearTimeout(this.retry); if (this.ps) { try { this.ps.stdin.write('quit\n'); this.ps.kill(); } catch { /* già chiuso */ } this.ps = null; } }
+  // op: 'add' (±valore), 'set' (valore 0-100), 'mute' (alterna). Senza nome vale il programma usato per ultimo
+  appVolume(name, op, value) {
+    name = String(name || '').trim().replace(/\.exe$/i, '') || this.lastApp;
+    if (!name) throw new Error('nessun programma in primo piano');
+    return new Promise((resolve, reject) => {
+      const id = String(++this.n), end = (n) => { clearTimeout(t); this.acks.delete(id); if (n) resolve(); else reject(new Error(n === 0 ? `"${name}" non sta usando l'audio` : 'controllo audio non disponibile')); };
+      const t = setTimeout(end, 5000); this.acks.set(id, end);
+      if (!ps.send('live', `app ${id} ${op} ${Number(value) || 0} ${name}`)) end();
+    });
+  }
+  stop() { clearInterval(this.timer); ps.close('live'); }
 }
 module.exports = Live;

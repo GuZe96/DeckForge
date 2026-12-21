@@ -15,4 +15,3 @@ deck.on('stats', (s) => {
   if (s.net) { rx.textContent = fmt(s.net.rx); tx.textContent = fmt(s.net.tx); }
   tmp.textContent = s.gpu && s.gpu.temp != null ? Math.round(s.gpu.temp) + '°' : '—';
 });
-deck.miniReady();

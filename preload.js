@@ -3,7 +3,8 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const handlers = {};
 ipcRenderer.on('emit', (_e, ch, data) => (handlers[ch] || []).forEach((f) => f(data)));
 
-const call = (ch) => (...a) => ipcRenderer.invoke(ch, ...a);
+// "Error invoking remote method 'x': Error: messaggio" -> "messaggio"
+const call = (ch) => (...a) => ipcRenderer.invoke(ch, ...a).catch((e) => { throw new Error(e.message.replace(/^Error invoking remote method '[^']*': (\w*Error: )?/, '')); });
 
 contextBridge.exposeInMainWorld('deck', {
   init: call('init'),
@@ -29,12 +30,13 @@ contextBridge.exposeInMainWorld('deck', {
   spotifyCmd: call('spotify:cmd'),
   miniToggle: call('mini:toggle'),
   miniClose: call('mini:close'),
-  miniReady: call('mini:ready'),
   miniState: call('mini:state'),
   backupList: call('backup:list'),
   backupRestore: call('backup:restore'),
   ytUpdate: call('yt:update'),
   openData: call('data:open'),
+  obsTest: call('obs:test'),
+  openUpdate: call('update:open'),
   exportProfile: call('profile:export'),
   importProfile: call('profile:import'),
   pathFor: (file) => webUtils.getPathForFile(file),

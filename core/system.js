@@ -2,39 +2,38 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
+const ps = require('./ps');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function parseArgs(s) {
-  const out = []; const re = /"([^"]*)"|(\S+)/g; let m;
-  while ((m = re.exec(s || ''))) out.push(m[1] !== undefined ? m[1] : m[2]);
-  return out;
+// "a b" e --nome="a b" restano un solo argomento
+const parseArgs = (s) => (String(s || '').match(/(?:[^\s"]|"[^"]*")+/g) || []).map((a) => a.replace(/"/g, ''));
+
+// Tutto passa da "start" di cmd: dà al programma una console vera (/b = nascosta) e lo lascia vivo se l'app si chiude.
+// Con spawn detached PowerShell non parte e cmd apre finestre. DK_RUN evita che cmd interpreti due volte virgolette e &.
+function start(line, flags, cwd) {
+  return new Promise((resolve, reject) => {
+    const c = spawn('cmd.exe', [`/d /v:on /s /c "start "DeckForge" ${flags} !DK_RUN! & exit !errorlevel!"`],
+      { cwd, stdio: 'ignore', windowsVerbatimArguments: true, env: { ...process.env, DK_RUN: line } }); // niente windowsHide: nasconderebbe anche l'avviso di Windows "impossibile trovare…"; le console le nasconde già Electron
+    c.once('error', reject);
+    c.once('exit', (code) => (code ? reject(new Error(`uscita con codice ${code}`)) : resolve()));
+  });
 }
 
-// Avvia un processo staccato; risolve quando parte, rifiuta se non trovato.
-function launch(file, args = [], opts = {}) {
+async function launch(file, args = [], { cwd, hidden } = {}) {
   file = file.trim().replace(/^"(.*)"$/, '$1');
-  const o = { detached: true, stdio: 'ignore', cwd: opts.cwd || undefined, windowsHide: !!opts.hidden };
-  return new Promise((resolve, reject) => {
-    // .bat/.cmd passano da cmd.exe (spawn diretto dà EINVAL): tutto tra virgolette
-    const c = /\.(bat|cmd)$/i.test(file) ? spawn([file, ...args].map((a) => `"${a}"`).join(' '), { ...o, shell: true }) : spawn(file, args, o);
-    c.once('error', reject);
-    c.once('spawn', () => { c.unref(); resolve(); });
-  });
+  if (path.isAbsolute(file) && !fs.existsSync(file)) throw new Error(`File non trovato: ${file}`); // altrimenti lo dice Windows con una finestra sua
+  const line = [file, ...args].map((a) => (/^[\w.:\\/=-]+$/.test(a) ? a : `"${a}"`)).join(' ');
+  return start(/\.(bat|cmd)$/i.test(file) ? `cmd /d /s /c "${line}"` : line, hidden ? '/b' : '', cwd);
 }
 
 function run(command, { hidden = true, wait = false, shell = 'cmd' } = {}) {
-  const o = { detached: !wait, stdio: 'ignore', windowsHide: hidden };
-  return new Promise((resolve, reject) => {
-    // cmd: shell:true lascia intatte le virgolette del comando (passarlo come argomento le rovina)
-    const c = shell === 'powershell' ? spawn('powershell.exe', ['-NoProfile', '-Command', command], o) : spawn(command, { ...o, shell: true });
-    c.once('error', reject);
-    if (wait) c.once('exit', (code) => (code ? reject(new Error(`uscita con codice ${code}`)) : resolve()));
-    else c.once('spawn', () => { c.unref(); resolve(); });
-  });
+  const line = shell === 'powershell' ? `powershell -NoProfile -EncodedCommand ${Buffer.from(command, 'utf16le').toString('base64')}`
+    : `cmd /d /s /c "${command.trim().split(/\s*\r?\n\s*/).join(' & ')}"`; // cmd si ferma alla prima riga
+  return start(line, `${hidden ? '/b' : ''} ${wait ? '/wait' : ''}`);
 }
 
-// --- Tastiera: un PowerShell persistente con keybd_event (veloce, supporta il tasto Win) ---
+// --- Tastiera: keybd_event da PowerShell (veloce, supporta il tasto Win) ---
 const VK = { ctrl: 0x11, control: 0x11, shift: 0x10, alt: 0x12, win: 0x5b, windows: 0x5b, cmd: 0x5b,
   enter: 0x0d, return: 0x0d, esc: 0x1b, escape: 0x1b, tab: 0x09, space: 0x20, backspace: 0x08, delete: 0x2e, del: 0x2e,
   insert: 0x2d, home: 0x24, end: 0x23, pageup: 0x21, pagedown: 0x22, left: 0x25, up: 0x26, right: 0x27, down: 0x28,
@@ -45,21 +44,28 @@ for (let i = 0; i <= 9; i++) VK['num' + i] = 0x60 + i;
 Object.assign(VK, { pgup: 0x21, pgdn: 0x22, plus: 0xbb, minus: 0xbd, comma: 0xbc, period: 0xbe,
   nummultiply: 0x6a, numadd: 0x6b, numsubtract: 0x6d, numdecimal: 0x6e, numdivide: 0x6f });
 
-const INIT = "Add-Type -Namespace W -Name K -MemberDefinition '[DllImport(\"user32.dll\")] public static extern void keybd_event(byte b, byte s, int f, int e);'; " +
-  'function K($a){ foreach($x in $a){[W.K]::keybd_event($x,0,0,0)}; [array]::Reverse($a); foreach($x in $a){[W.K]::keybd_event($x,0,2,0)} }';
-let ps = null;
-function psProc() {
-  if (ps && ps.exitCode === null) return ps;
-  ps = spawn('powershell.exe', ['-NoProfile', '-NoLogo', '-NonInteractive', '-Command', '-'], { windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] });
-  ps.stdin.on('error', () => {});
-  const c = ps; c.on('error', () => { if (ps === c) ps = null; });
-  ps.stdin.write(INIT + '\n');
-  return ps;
+const KEYS = String.raw`Add-Type -Namespace W -Name K -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte b, byte s, int f, int e); [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int k);'
+# tasti "estesi": senza il flag 1, con Bloc Num acceso Maiusc+frecce non seleziona
+$ext = @(0x21..0x28) + 0x2d,0x2e,0x5b,0x6f
+function Press($k, $up) { [W.K]::keybd_event($k, 0, $up + [int]($ext -contains $k), 0) }
+foreach ($c in $q.GetConsumingEnumerable()) {
+  $n, $list = $c -split ' ', 2; [int[]]$keys = $list -split ','
+  # con una scorciatoia globale l'utente tiene ancora premuti Ctrl/Alt: si sommerebbero ai nostri tasti
+  foreach ($m in 0x10,0x11,0x12,0x5b,0x5c) { if ([W.K]::GetAsyncKeyState($m) -lt 0) { Press $m 2 } }
+  for ($i = 0; $i -lt [int]$n; $i++) { foreach ($k in $keys) { Press $k 0 }; foreach ($k in $keys[-1..-$keys.Count]) { Press $k 2 } }
+  Send 'ok'
+}
+`;
+let acks = null; // chi aspetta la conferma, in ordine; null = aiutante non ancora avviato
+function keyboard() {
+  if (acks) return; acks = [];
+  ps.open('keys', () => KEYS, () => acks.shift()?.(), () => { acks.splice(0).forEach((f) => f(new Error('PowerShell si è chiuso'))); });
 }
 
 function toVKs(combo) {
   return String(combo || '').split('+').map((t) => t.trim().toLowerCase()).filter(Boolean).map((t) => {
     if (VK[t]) return VK[t];
+    if (/^vk\d{2,3}$/.test(t)) return Number(t.slice(2)); // tasti che dipendono dal layout: ò à è ù < …
     if (/^[a-z0-9]$/.test(t)) return t.toUpperCase().charCodeAt(0);
     throw new Error(`Tasto sconosciuto: "${t}"`);
   });
@@ -69,9 +75,13 @@ function toVKs(combo) {
 async function hotkey(combo, times = 1) {
   const vks = toVKs(combo);
   if (!vks.length) throw new Error('Scorciatoia vuota');
-  const p = psProc();
-  if (!p.pid) throw new Error('PowerShell non disponibile'); // altrimenti i tasti si perdono in silenzio
-  for (let i = 0; i < times; i++) p.stdin.write(`K @(${vks.join(',')})\n`);
+  keyboard();
+  // aspetta la conferma: il primo avvio è lento e ciò che viene dopo (appunti, pause) deve venire dopo davvero
+  await new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('PowerShell non risponde')), 15000);
+    const end = (e) => { clearTimeout(t); if (e) reject(e); else resolve(); };
+    if (ps.send('keys', `${times} ${vks.join(',')}`)) acks.push(end); else end(new Error('PowerShell non disponibile, riprova tra qualche secondo'));
+  });
   await sleep(40);
 }
 
@@ -105,6 +115,4 @@ function download(url, dest, onProg, redirects = 5, { get = require('https').get
   });
 }
 
-function dispose() { if (ps && ps.exitCode === null) ps.kill(); }
-
-module.exports = { sleep, parseArgs, launch, run, download, hotkey, toVKs, dispose };
+module.exports = { sleep, parseArgs, launch, run, download, hotkey, toVKs, keyboard };

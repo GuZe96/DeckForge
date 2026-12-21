@@ -7,5 +7,5 @@ def sh(cmd, t=120):
     return r.returncode, (r.stdout + r.stderr)
 rc, out = sh('node --test tests/core.test.js'); print(out[-600:]); ok = rc == 0
 rc, out = sh('npx electron . --smoke'); print(out[-1200:])
-ok = ok and 'SMOKE OK' in out and '"keys":0' not in out and '[renderer:3]' not in out
+ok = ok and 'SMOKE OK' in out and '"keys":0' not in out and '[renderer:error]' not in out
 print('CHECK', 'OK' if ok else 'FALLITO'); sys.exit(0 if ok else 1)
