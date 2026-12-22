@@ -1,4 +1,4 @@
-# <img src="assets/icon.svg" width="40" align="top" alt=""> DeckForge
+# <img src="assets/logo.svg" width="40" align="top" alt=""> DeckForge
 
 **English** · [Italiano](README.it.md)
 

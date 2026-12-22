@@ -1,5 +1,5 @@
 // Draws assets/icon.ico from the two SVG files: npx electron tools/icon.js
-// 48 pixels and up come from icon.svg; below that the details would blur, so icon-small.svg is used.
+// 48 pixels and up come from logo.svg; below that the details would blur, so logo-small.svg is used.
 // Only the 256 one is stored as PNG: some Windows programs cannot read the small sizes in that format.
 const { app, BrowserWindow } = require('electron');
 const fs = require('fs');
@@ -11,7 +11,7 @@ app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false });
   await win.loadURL('about:blank');
   const draw = async (size) => {
-    const svg = fs.readFileSync(path.join(dir, size < 48 ? 'icon-small.svg' : 'icon.svg')).toString('base64');
+    const svg = fs.readFileSync(path.join(dir, size < 48 ? 'logo-small.svg' : 'logo.svg')).toString('base64');
     const [png, rgba] = await win.webContents.executeJavaScript(`(async () => {
       const img = new Image(${size}, ${size}); img.src = 'data:image/svg+xml;base64,${svg}'; await img.decode();
       const c = document.createElement('canvas'); c.width = c.height = ${size}; c.getContext('2d').drawImage(img, 0, 0, ${size}, ${size});

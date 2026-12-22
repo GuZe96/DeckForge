@@ -1,10 +1,10 @@
-# DeckForge 1.3.1
+# DeckForge 1.3.2
 
 *Testo in italiano più in basso.*
 
-## Fixes
-- Scrollbars follow the theme in use, in all 16 themes. So do the lists of the menus and the empty checkboxes, which were white on dark themes.
-- Liquid Glass theme: the lists of the menus can be read again (they were white on white).
+## What changes
+- New icon: four keys that form a D, without glows or reflections.
+- Menus: the app now draws their lists itself, so the selected row follows the theme too. It was light blue in every theme.
 
 What is new in 1.3.0, automatic rules above all, is described in [its notes](https://github.com/GuZe96/DeckForge/releases/tag/v1.3.0).
 
@@ -29,11 +29,11 @@ Get-FileHash .\DeckForge-portable.exe
 
 ---
 
-# DeckForge 1.3.1 (italiano)
+# DeckForge 1.3.2 (italiano)
 
-## Correzioni
-- Le barre di scorrimento seguono il tema in uso, in tutti i 16 temi. Lo stesso vale per gli elenchi dei menu a tendina e per le caselle vuote, che erano bianche sui temi scuri.
-- Tema Liquid Glass: gli elenchi dei menu a tendina si leggono di nuovo (erano bianchi su bianco).
+## Cosa cambia
+- Nuova icona: quattro tasti che formano una D, senza bagliori né riflessi.
+- Menu a tendina: ora l'elenco lo disegna l'app, quindi anche la riga selezionata segue il tema. Prima era azzurra in tutti i temi.
 
 Le novità della 1.3.0, prima di tutto le regole automatiche, sono nelle [sue note](https://github.com/GuZe96/DeckForge/releases/tag/v1.3.0).
 

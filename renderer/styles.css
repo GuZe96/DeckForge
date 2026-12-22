@@ -10,15 +10,21 @@
 
 * { box-sizing:border-box; }
 html { --menu:var(--panel2); --thumb:color-mix(in srgb, var(--mute) 60%, transparent); scrollbar-color:var(--thumb) transparent; }
-/* the list of a menu is a window of its own, white behind: --menu must be opaque. It takes light or dark from color-scheme */
-select::-webkit-scrollbar { width:14px; background:var(--menu); }
-select::-webkit-scrollbar-thumb { background:var(--thumb); border:3px solid var(--menu); border-radius:7px; }
-option, optgroup { background:var(--menu); }
 html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:13.5px "Segoe UI", system-ui, sans-serif; overflow:hidden; }
 body { display:flex; }
 button, input, select, textarea { font:inherit; color:inherit; }
 input, select, textarea { background:var(--panel2); border:1px solid var(--line); border-radius:6px; padding:6px 9px; width:100%; outline:none; }
 input:focus, select:focus, textarea:focus { border-color:var(--accent); }
+/* base-select: the page draws the list too, otherwise the selected row is always light blue. --menu must be opaque */
+select, ::picker(select) { appearance:base-select; }
+select { min-height:0; height:32px; padding-block:0; line-height:30px; align-items:flex-start; overflow:hidden; cursor:pointer; } /* a long name wraps to a second line, which is hidden: the arrow keeps its place */
+select::picker-icon { content:""; flex:none; align-self:center; width:6px; height:6px; margin:0 3px 3px auto; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg); }
+::picker(select) { line-height:normal; margin:4px 0; padding:4px; background:var(--menu); color:var(--text); border:1px solid var(--line); border-radius:8px; box-shadow:0 10px 30px #0006; }
+optgroup { padding:6px 0 0 7px; color:var(--mute); font-size:12px; } optgroup option { font-size:13.5px; }
+option { min-height:0; padding:5px 9px; color:var(--text); border-radius:5px; outline:none; }
+option:hover, option:focus { background:color-mix(in srgb, var(--accent) 28%, var(--menu)); }
+option:checked { background:var(--accent); color:var(--accentfg); } option:checked:focus-visible { outline:2px solid var(--text); outline-offset:-2px; }
+option::checkmark { display:none; }
 input[type=checkbox] { width:15px; height:15px; accent-color:var(--accent); }
 input[type=color] { padding:2px; height:30px; width:54px; }
 input[type=range] { padding:0; accent-color:var(--accent); }

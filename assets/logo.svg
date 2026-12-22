@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- four keys that form a D, centered on its weight and not on its edges: the left side is heavier -->
+  <defs><linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#26242f"/><stop offset="1" stop-color="#17161d"/></linearGradient></defs>
+  <rect x="8" y="8" width="240" height="240" rx="54" fill="url(#tile)"/>
+  <g fill="#fff" stroke="#fff" stroke-width="14" stroke-linejoin="round"><path d="M63 51h50v62H63zM63 143h50v62H63zM143 143h62a62 62 0 0 1-62 62z"/><path d="M143 51a62 62 0 0 1 62 62h-62z" fill="#8b7bf7" stroke="#8b7bf7"/></g>
+</svg>
