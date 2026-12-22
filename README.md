@@ -1,5 +1,7 @@
 # <img src="assets/icon.svg" width="40" align="top" alt=""> DeckForge
 
+**English** · [Italiano](README.it.md)
+
 A Stream Deck without the hardware: a free, portable control deck for Windows, built for people who play, talk on Discord and stream.
 
 [**Download the latest version**](https://github.com/GuZe96/DeckForge/releases/latest) · one exe, nothing to install · English and Italian
@@ -66,7 +68,7 @@ Needs Node.js and Python 3 on Windows.
 - Interface texts are written in English inside `tr('…')`; the Italian ones are in `renderer/it.js`. A test fails if one is missing.
 - Keyboard, audio, stats and Spotify helpers share a single PowerShell process: `core/ps.js`.
 - New tab: `window.DeckTabs.register({ id, icon, title, render(container) })` in `renderer/app.js`.
-- New version: update `version` in `package.json` and `RELEASE_NOTES.md`, then push a `v` + version tag. GitHub Actions tests, builds and publishes the exe with its SHA-256, and the apps in use update themselves.
+- New version: update `version` in `package.json` and `RELEASE_NOTES.md` (English and Italian), then push a `v` + version tag. GitHub Actions tests, builds and publishes the exe with its SHA-256, and the apps in use update themselves.
 
 ## License
 
