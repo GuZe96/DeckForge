@@ -6,7 +6,7 @@ A Stream Deck without the hardware: a free, portable control deck for Windows, b
 
 [**Download the latest version**](https://github.com/GuZe96/DeckForge/releases/latest) · one exe, nothing to install · English and Italian
 
-![The deck in Edit mode](docs/deck.png)
+![The deck in Edit mode](docs/en/edit-mode.png)
 
 If you find it useful, you can buy me a coffee:
 
@@ -27,7 +27,7 @@ If you find it useful, you can buy me a coffee:
 
 | Pop-up deck | App time (sample data) |
 | --- | --- |
-| ![Pop-up deck](docs/popup.png) | ![App time](docs/app-time.png) |
+| ![Pop-up deck](docs/en/popup.png) | ![App time](docs/en/app-time.png) |
 
 ## Install
 

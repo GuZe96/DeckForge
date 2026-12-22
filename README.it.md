@@ -6,7 +6,7 @@ Uno Stream Deck senza l'hardware: un deck di controllo gratuito e portable per W
 
 [**Scarica l'ultima versione**](https://github.com/GuZe96/DeckForge/releases/latest) · un solo exe, niente da installare · italiano e inglese
 
-![Il deck in modalità Modifica](docs/it/deck.png)
+![Il deck in modalità Modifica](docs/it/edit-mode.png)
 
 Se ti è utile, puoi offrirmi un caffè:
 
