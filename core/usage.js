@@ -56,6 +56,8 @@ class Usage {
     this.open.set(app.id, { at: now, len }); this.dirty = true;
     return a;
   }
+  // the choice made in the App time tab wins over what identify() thinks
+  isGame({ id, game }) { const a = this.load() && this.data.apps[id]; return a ? a.game : game; }
   // empty name = back to the original one (the next time the program is used)
   edit(id, { name, game }) {
     const a = this.load() && this.data.apps[id]; if (!a) return;

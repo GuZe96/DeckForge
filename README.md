@@ -12,9 +12,10 @@ A Stream Deck without the hardware: a free, portable control deck for Windows, b
 
 - **Keys with pages, folders and profiles.** Each key runs one action or a whole sequence. A profile can turn on by itself when its program comes to the foreground.
 - **Pop-up deck.** A shortcut opens the keys next to the mouse, on top of the game. Press one with a click or with the numbers 1-9 and it disappears. It never takes the focus away from the game.
+- **Automatic rules.** When a game or program opens, DeckForge does what you choose: switch profile, set Discord to 60%, turn on the OBS replay. When it closes, everything goes back as it was.
 - **App time.** How long you use each program and game: by hour, day and month, sessions, comparison with the previous period. The data never leaves your PC.
 - **Soundboard.** Sounds go to your headphones and to Discord together with your voice (needs a virtual audio cable such as VB-CABLE). Files, direct links or audio imported from YouTube.
-- **OBS Studio.** Scenes, recording, stream, replay, virtual camera, mute of a source.
+- **OBS Studio.** Scenes, recording, stream, replay (turn on, off and save), virtual camera, mute of a source.
 - **Discord and audio.** Microphone mute, Discord shortcuts, volume of a single program.
 - **Live widgets.** Clock, CPU, GPU, RAM, network, temperatures, Spotify; full-screen deck on a second monitor; small always-on-top stats window.
 - **Global shortcuts** for every key, 16 themes, automatic backups, export with sounds and icons.

@@ -34,7 +34,8 @@ public class Aud {
   public static int Vol(int flow) { float v; Ep(flow).GetMasterVolumeLevelScalar(out v); return (int)Math.Round(v * 100); }
   // default and default for communications (Discord) can be two different microphones
   public static void SetMute(int flow, bool m) { var g = Guid.Empty; Ep(flow, 1).SetMute(m, ref g); Ep(flow, 2).SetMute(m, ref g); }
-  // volume of a single program, on all active outputs; returns how many audio sessions it found
+  // volume of a single program, on all active outputs; returns how many audio sessions it found.
+  // "get" returns 1 + volume (0-100), plus 1000 if muted
   public static int App(string name, string op, float v) {
     var pids = new List<uint>(); foreach (var p in Process.GetProcessesByName(name)) pids.Add((uint)p.Id);
     var g = Guid.Empty; int found = 0, devs; bool mute = true; IMMDeviceCollection all;
@@ -46,7 +47,9 @@ public class Aud {
       for (int i = 0; i < n; i++) {
         object s; uint pid; list.GetSession(i, out s); ((IAudioSessionControl2)s).GetProcessId(out pid); if (!pids.Contains(pid)) continue;
         var vol = (ISimpleAudioVolume)s; float now; bool m;
+        if (op == "get") { vol.GetMasterVolume(out now); vol.GetMute(out m); return 1 + (int)Math.Round(now * 100) + (m ? 1000 : 0); }
         if (op == "mute") { if (found == 0) { vol.GetMute(out m); mute = !m; } vol.SetMute(mute, ref g); }
+        else if (op == "on" || op == "off") vol.SetMute(op == "on", ref g);
         else { vol.GetMasterVolume(out now); vol.SetMasterVolume(Math.Max(0f, Math.Min(1f, op == "set" ? v / 100 : now + v / 100)), ref g); }
         found++;
       }
@@ -93,7 +96,7 @@ while (-not $q.IsCompleted) {
     $lastApp = $u; $app = $null
     try {
       $file = [Aud]::FileOf($u); $exe = if ($file) { [IO.Path]::GetFileNameWithoutExtension($file) } else { (Get-Process -Id $u).ProcessName }
-      $app = @{ exe = $exe; path = $file; desc = if ($file) { [Diagnostics.FileVersionInfo]::GetVersionInfo($file).FileDescription } else { '' } }
+      $app = @{ pid = $u; exe = $exe; path = $file; desc = if ($file) { [Diagnostics.FileVersionInfo]::GetVersionInfo($file).FileDescription } else { '' } }
     } catch {}
   }
   $o = @{ mic = $null; muted = $null; vol = $null; fg = $fg; app = $app; full = $false }
@@ -132,12 +135,12 @@ class Live {
     if (!/^mic-(toggle|mute|unmute)$/.test(name)) return;
     if (!ps.send('live', name)) throw new Error(tr('microphone control not available, try again in a few seconds'));
   }
-  // op: 'add' (±value), 'set' (value 0-100), 'mute' (toggles). Without a name, the program used last
+  // op: 'add' (±value), 'set' (value 0-100), 'mute' (toggles), 'on' / 'off' (mute), 'get' (see App). Without a name, the program used last
   appVolume(name, op, value) {
     name = String(name || '').trim().replace(/\.exe$/i, '') || this.lastApp;
     if (!name) throw new Error(tr('no program in the foreground'));
     return new Promise((resolve, reject) => {
-      const id = String(++this.n), end = (n) => { clearTimeout(t); this.acks.delete(id); if (n) resolve(); else reject(new Error(n === 0 ? tr('"{0}" is not using audio', name) : tr('audio control not available'))); };
+      const id = String(++this.n), end = (n) => { clearTimeout(t); this.acks.delete(id); if (n) resolve(n); else reject(Object.assign(new Error(n === 0 ? tr('"{0}" is not using audio', name) : tr('audio control not available')), { later: true })); }; // later: worth trying again
       const t = setTimeout(end, 5000); this.acks.set(id, end);
       if (!ps.send('live', `app ${id} ${op} ${Number(value) || 0} ${name}`)) end();
     });

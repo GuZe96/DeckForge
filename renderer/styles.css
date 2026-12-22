@@ -269,3 +269,11 @@ i.game { background:var(--accent); } i.other { background:color-mix(in srgb, var
 .urow img { width:26px; height:26px; object-fit:contain; flex:none; } .urow > .svgi { width:26px; justify-content:center; color:var(--mute); flex:none; }
 .utop { display:flex; justify-content:space-between; gap:12px; } .utop b { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .utop span { flex:none; font-variant-numeric:tabular-nums; }
 .urow .bar { margin:5px 0 4px; } .urow .bar i { display:block; height:100%; border-radius:6px; } .urow small { color:var(--mute); font-size:12px; }
+
+/* Rules tab */
+.rule-h { display:flex; align-items:center; gap:10px; padding:8px 0; }
+.rule-name { background:none; border:0; padding:4px 0; color:inherit; font:inherit; text-align:left; cursor:pointer; overflow:hidden; }
+.rule-name small { display:block; color:var(--mute); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.rule-on { color:var(--accent); font-size:12px; font-weight:600; }
+.rule-cols { display:grid; grid-template-columns:1fr 1fr; gap:0 20px; padding-bottom:10px; } .rule-cols > * { min-width:0; }
+.rule-apps { display:flex; flex-wrap:wrap; gap:6px; align-items:center; } .rule-apps select { width:auto; }

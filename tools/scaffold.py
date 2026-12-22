@@ -9,7 +9,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 F = lambda key, label, type='text', **kw: {'key': key, 'label': label, 'type': type, **kw}
 AUDIO = [{'name': 'Audio', 'extensions': ['mp3', 'wav', 'ogg', 'flac', 'm4a', 'aac', 'opus']}]
 
-# plugin id -> list of actions. 'body' is the JS body of execute(s, ctx).
+# plugin id -> list of actions. 'body' is the JS body of execute(s, ctx); 'undo' that of undo(s, ctx), run just before:
+# it returns the opposite action (or null) and automatic rules use it to put everything back (core/rules.js).
 PLUGINS = {
   'open-app': [dict(id='open-app', name='Open program / file', category='System', icon='i:rocket',
     description='Starts a program, a file or a folder',
@@ -69,7 +70,11 @@ PLUGINS = {
     dict(id='back', name='Back', category='Navigation', icon='i:back', fields=[], body="ctx.emit('nav', { type: 'back' });"),
     dict(id='home', name='Home', category='Navigation', icon='i:home', fields=[], body="ctx.emit('nav', { type: 'home' });"),
     dict(id='profile', name='Switch profile', category='Navigation', icon='i:user',
-      fields=[F('profileId', 'Profile', 'profile')], body="ctx.emit('nav', { type: 'profile', id: s.profileId });")],
+      fields=[F('profileId', 'Profile', 'profile')],
+      # from: going back, only if the profile was not changed by hand meanwhile
+      body="""if (s.from && s.from !== ctx.profile()) return;
+    ctx.emit('nav', { type: 'profile', id: s.profileId });""",
+      undo="return s.profileId && s.profileId !== ctx.profile() ? { type: 'profile', settings: { profileId: ctx.profile(), from: s.profileId } } : null;")],
 }
 
 PLUGINS['open-installed'] = [dict(id='open-installed', name='Open installed program', category='System', icon='i:layers',
@@ -111,19 +116,22 @@ PLUGINS['discord'].append(dict(id='d-open', name='Open Discord', category='Disco
     body="await ctx.electron.shell.openExternal('discord://');"))
 
 # --- Live state, conditions, mini widget ---
+MIC_BACK = "return ctx.live.state.mic == null ? null : { type: ctx.live.state.mic ? 'mic-mute' : 'mic-unmute', settings: {} };"
 PLUGINS['live'] = [
   dict(id='mic-toggle', name='Microphone: mute / unmute (Windows)', category='Audio', icon='i:mic-off', fields=[],
     description='Mutes the default Windows microphone (for every app, Discord included if it uses that device)',
-    body="ctx.live.cmd('mic-toggle');"),
-  dict(id='mic-mute', name='Microphone: mute (Windows)', category='Audio', icon='i:mic-off', fields=[], body="ctx.live.cmd('mic-mute');"),
-  dict(id='mic-unmute', name='Microphone: unmute (Windows)', category='Audio', icon='i:mic', fields=[], body="ctx.live.cmd('mic-unmute');"),
+    body="ctx.live.cmd('mic-toggle');", undo=MIC_BACK),
+  dict(id='mic-mute', name='Microphone: mute (Windows)', category='Audio', icon='i:mic-off', fields=[], body="ctx.live.cmd('mic-mute');", undo=MIC_BACK),
+  dict(id='mic-unmute', name='Microphone: unmute (Windows)', category='Audio', icon='i:mic', fields=[], body="ctx.live.cmd('mic-unmute');", undo=MIC_BACK),
   dict(id='app-volume', name='Volume of one program', category='Audio', icon='i:vol-up',
     description='Raises, lowers or mutes a single program, without touching the main volume',
     fields=[F('app', 'Program (empty = the one you are using)', placeholder='e.g. spotify, chrome, discord'),
             F('op', 'What to do', 'select', default='up', options=[['up', 'Raise'], ['down', 'Lower'], ['set', 'Set to'], ['mute', 'Mute on / off']]),
             F('value', 'How much (%)', 'number', default=10, min=0, max=100)],
     body="""const v = Number(s.value) || 0, op = s.op || 'up';
-    await ctx.live.appVolume(s.app, op === 'set' || op === 'mute' ? op : 'add', op === 'down' ? -v : v);"""),
+    await ctx.live.appVolume(s.app, op === 'up' || op === 'down' ? 'add' : op, op === 'down' ? -v : v);""",
+    undo="""const app = String(s.app || '').trim().toLowerCase().replace(/\\.exe$/, '') || ctx.live.lastApp, n = await ctx.live.appVolume(app, 'get') - 1;
+    return { type: 'app-volume', settings: s.op === 'mute' ? { app, op: n >= 1000 ? 'on' : 'off' } : { app, op: 'set', value: n % 1000 } };"""),
   dict(id='cond', name='Condition (if… skip the next actions)', category='Flow', icon='i:layers',
     description='If the condition is NOT true, skips the next N actions. With "Invert" = yes it skips them when it is true (like an "else").',
     fields=[F('cond', 'Condition', 'select', default='fg', options=[['fg', 'App in the foreground (process name)'], ['running', 'Program running (name.exe)'], ['mic-muted', 'Microphone muted'], ['time', 'Time range (22:00-06:00)'], ['cpu', 'CPU above % (value)']]),
@@ -137,15 +145,25 @@ PLUGINS['live'] = [
 ]
 
 # OBS Studio (obs-websocket, address and password in Settings)
+# Start / stop of an OBS output. Asking for the state it already has is not an error
+def obs_switch(what, op):
+    return dict(body=f"""const op = {op};
+    if (!['Start', 'Stop'].includes(op) || (await ctx.obs('Get{what}Status')).outputActive !== (op === 'Start')) await ctx.obs(op + '{what}');""",
+      undo=f"""const op = {op}, on = (await ctx.obs('Get{what}Status')).outputActive;
+    return op === 'Save' || op === (on ? 'Start' : 'Stop') ? null : {{ type: 'obs-{'record' if what == 'Record' else 'replay'}', settings: {{ op: on ? 'Start' : 'Stop' }} }};""")
 SWITCH = [F('op', 'What to do', 'select', default='Toggle', options=[['Toggle', 'Start / stop'], ['Start', 'Start'], ['Stop', 'Stop']])]
 PLUGINS['obs'] = [
   dict(id='obs-scene', name='OBS: switch scene', category='OBS', icon='i:layers', fields=[F('scene', 'Scene name', placeholder='as written in OBS')],
-    body="await ctx.obs('SetCurrentProgramScene', { sceneName: s.scene || '' });"),
-  dict(id='obs-record', name='OBS: recording', category='OBS', icon='i:record', fields=SWITCH, body="await ctx.obs((s.op || 'Toggle') + 'Record');"),
+    body="await ctx.obs('SetCurrentProgramScene', { sceneName: s.scene || '' });",
+    undo="return { type: 'obs-scene', settings: { scene: (await ctx.obs('GetCurrentProgramScene')).currentProgramSceneName } };"),
+  dict(id='obs-record', name='OBS: recording', category='OBS', icon='i:record', fields=SWITCH, **obs_switch('Record', "s.op || 'Toggle'")),
+  # no undo on purpose: a game that crashes must not end the stream
   dict(id='obs-stream', name='OBS: stream', category='OBS', icon='i:net', fields=SWITCH, body="await ctx.obs((s.op || 'Toggle') + 'Stream');"),
   dict(id='obs-mute', name='OBS: mute / unmute audio source', category='OBS', icon='i:mic-off', fields=[F('input', 'Source name', placeholder='e.g. Mic/Aux')],
     body="await ctx.obs('ToggleInputMute', { inputName: s.input || '' });"),
-  dict(id='obs-replay', name='OBS: save replay', category='OBS', icon='i:back', fields=[], body="await ctx.obs('SaveReplayBuffer');"),
+  dict(id='obs-replay', name='OBS: replay', category='OBS', icon='i:back',
+    fields=[F('op', 'What to do', 'select', default='Save', options=[['Save', 'Save the last moments'], ['Start', 'Turn on'], ['Stop', 'Turn off']])],
+    **obs_switch('ReplayBuffer', "s.op || 'Save'")),
   dict(id='obs-cam', name='OBS: virtual camera', category='OBS', icon='i:video', fields=[], body="await ctx.obs('ToggleVirtualCam');"),
 ]
 
@@ -158,7 +176,7 @@ ACTION = """  api.registerAction({
     fields: %s,
     async execute(s, ctx) {
     %s
-    },
+    },%s
   });
 """
 j = lambda v: json.dumps(v, ensure_ascii=False)
@@ -169,7 +187,8 @@ def write_plugins():
         d = ROOT / 'plugins' / pid
         d.mkdir(parents=True, exist_ok=True)
         body = ''.join(ACTION % (j(a['id']), j(a['name']), j(a['category']), j(a['icon']), j(a.get('description', '')),
-                                 j(a['fields']), a['body']) for a in actions)
+                                 j(a['fields']), a['body'],
+                                 f"\n    async undo(s, ctx) {{\n    {a['undo']}\n    }}," if 'undo' in a else '') for a in actions)
         (d / 'index.js').write_text(TEMPLATE % body, encoding='utf-8')
     print(f'plugins: {len(PLUGINS)} folders, {sum(len(a) for a in PLUGINS.values())} actions')
 

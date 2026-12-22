@@ -379,6 +379,68 @@ test('automatic profile: goes, comes back to the previous one, respects a manual
   active = 'ps'; auto = null; fg('Photoshop'); assert.strictEqual(fg('explorer'), 'ps'); // it was already active
 });
 
+// Everything the rules touch, in memory: volumes, active profile, OBS. An app missing from "vol" is not using audio
+function rulesBench(list, saved) {
+  const { Rules } = require('../core/rules'), w = { vol: { discord: 100 }, profile: 'home', replay: false, record: false, pids: new Set(), told: [], state: saved, on: () => [...w.rules.active.keys()] };
+  const obs = async (type) => {
+    if (w.replay === null) throw new Error('OBS not reachable');
+    const [, op, what] = /^(Get|Start|Stop)(ReplayBuffer|Record)/.exec(type), k = what === 'Record' ? 'record' : 'replay';
+    if (op === 'Get') return { outputActive: w[k] }; assert.notStrictEqual(w[k], op === 'Start'); w[k] = op === 'Start';
+  };
+  const live = { state: {}, lastApp: 'game', appVolume: async (app, op, v) => { app = app.toLowerCase().replace('.exe', ''); if (!(app in w.vol)) throw Object.assign(new Error('no audio'), { later: true }); if (op === 'get') return w.vol[app] + 1; w.vol[app] = op === 'set' ? v : w.vol[app] + v; } };
+  const ctx = { obs, live, profile: () => w.profile, emit: (ch, d) => { if (ch === 'nav') w.profile = d.id; else w.told.push(d.msg); } };
+  w.rules = new Rules({ list: () => list, alive: (p) => w.pids.has(p), save: (s) => { w.state = JSON.parse(JSON.stringify(s)); }, run: (actions, rule) => runKey({ actions }, reg, ctx, rule) }, saved);
+  let now = 1e6; w.go = async (app, sec = 3) => { for (let i = 0; i < sec; i += 3) await w.rules.tick(app, now += 3000); };
+  return w;
+}
+const act = (type, settings) => ({ type, settings }), RULE = (o) => ({ id: 'r', name: 'r', on: true, when: 'game', apps: [], start: [], end: [], ...o });
+const GAME = { pid: 7, exe: 'cs2', key: 'counter-strike', game: true }, DESK = { pid: 1, exe: 'explorer', key: 'explorer', game: false };
+
+test('rules: a game opens, alt+tab changes nothing, on closing everything goes back', async () => {
+  const w = rulesBench([RULE({ start: [act('profile', { profileId: 'fps' }), act('app-volume', { app: 'Discord.exe', op: 'set', value: 60 }), act('app-volume', { app: 'discord', op: 'down', value: 10 }), act('obs-replay', { op: 'Start' }), act('obs-record', { op: 'Start' })] })]);
+  w.record = true; w.pids.add(7); // already recording by hand: not ours to stop, and no error
+  await w.go(GAME); assert.strictEqual(w.profile, 'home'); // the first sight may be a splash screen
+  await w.go(GAME); const during = { p: w.profile, v: w.vol.discord, r: w.replay };
+  assert.deepStrictEqual(during, { p: 'fps', v: 50, r: true });
+  await w.go(DESK, 60); assert.deepStrictEqual({ p: w.profile, v: w.vol.discord, r: w.replay }, during);
+  w.pids.clear(); await w.go(DESK, 9); assert.strictEqual(w.vol.discord, 50); // it could be a restart
+  await w.go(DESK, 9); assert.deepStrictEqual({ p: w.profile, v: w.vol.discord, r: w.replay, rec: w.record, on: w.on(), told: w.told }, { p: 'home', v: 100, r: false, rec: true, on: [], told: [] });
+});
+test('rules: a profile chosen by hand stays; OBS closed does not stop the other actions; rule turned off', async () => {
+  const list = [RULE({ start: [act('obs-replay', { op: 'Start' }), act('profile', { profileId: 'fps' }), act('app-volume', { app: 'discord', op: 'set', value: 60 })] })], w = rulesBench(list);
+  w.replay = null; w.pids.add(7); await w.go(GAME, 6); assert.deepStrictEqual([w.profile, w.vol.discord, w.told.length], ['fps', 60, 1]);
+  w.profile = 'music'; list[0].on = false; await w.go(GAME); assert.deepStrictEqual([w.profile, w.vol.discord, w.on()], ['music', 100, []]);
+});
+test('rules: a program silent for now gets its volume later, and gets it back later', async () => {
+  const w = rulesBench([RULE({ start: [act('app-volume', { app: 'discord', op: 'set', value: 60 })] })]);
+  w.vol = {}; w.pids.add(7); await w.go(GAME, 9); assert.deepStrictEqual(w.told, []);
+  w.vol = { discord: 90 }; await w.go(GAME); assert.strictEqual(w.vol.discord, 60);
+  w.vol = {}; w.pids.clear(); await w.go(DESK, 18); assert.strictEqual(w.on().length, 0);
+  w.vol = { discord: 60 }; await w.go(DESK); assert.strictEqual(w.vol.discord, 90); assert.deepStrictEqual(w.state, { active: [], pending: [] });
+});
+test('rules: two at once, whichever ends first the original values come back', async () => {
+  const mk = () => rulesBench([RULE({ id: 'a', start: [act('app-volume', { app: 'discord', op: 'set', value: 60 }), act('profile', { profileId: 'A' })] }), RULE({ id: 'b', when: 'apps', apps: ['paint'], start: [act('app-volume', { app: 'discord', op: 'set', value: 30 }), act('profile', { profileId: 'B' })] })]);
+  const PAINT = { pid: 8, exe: 'paint', key: 'paint', game: false };
+  for (const order of [[7, 8], [8, 7]]) {
+    const w = mk(); w.pids = new Set([7, 8]); await w.go(GAME, 6); await w.go(PAINT, 6); assert.deepStrictEqual([w.vol.discord, w.profile], [30, 'B']);
+    w.pids.delete(order[0]); await w.go(DESK, 18); assert.deepStrictEqual([w.vol.discord, w.profile], order[0] === 7 ? [30, 'B'] : [60, 'A']);
+    w.pids.clear(); await w.go(DESK, 18); assert.deepStrictEqual([w.vol.discord, w.profile], [100, 'home']);
+  }
+});
+test('rules: DeckForge closed during the game puts back volume and profile at the next start, never a recording', async () => {
+  const list = [RULE({ start: [act('app-volume', { app: 'discord', op: 'set', value: 60 }), act('profile', { profileId: 'fps' }), act('obs-record', { op: 'Start' })] })], w = rulesBench(list);
+  w.pids.add(7); await w.go(GAME, 6); assert.strictEqual(w.record, true);
+  const n = rulesBench(list, w.state); Object.assign(n, { vol: w.vol, profile: w.profile, record: true }); await n.go(null, 18);
+  assert.deepStrictEqual([n.vol.discord, n.profile, n.record, n.on()], [100, 'home', true, []]);
+});
+test('rules: trial without the program; damaged ones are dropped when loading', async (t) => {
+  const w = rulesBench([RULE({ on: false, start: [act('profile', { profileId: 'fps' })], end: [act('app-volume', { app: 'discord', op: 'set', value: 80 })] })]);
+  await w.rules.test('r'); await w.go(DESK, 60); assert.strictEqual(w.profile, 'fps'); await w.rules.test('r'); assert.deepStrictEqual([w.profile, w.vol.discord, w.on()], ['home', 80, []]);
+  const { Store, defaultConfig } = require('../core/store'), s = new Store(path.join(tmpDir(t), 'config.json')), good = RULE({});
+  s.save({ ...defaultConfig(), rules: [good, null, { id: 'x' }, { ...good, start: [null] }] }); assert.deepStrictEqual(s.load().rules, [good]);
+  s.save({ ...defaultConfig(), rules: undefined }); assert.deepStrictEqual(s.load().rules, []);
+});
+
 test('plugin with an error: the others load and the reason stays readable', (t) => {
   const d = tmpDir(t); for (const [n, code] of [['broken', 'throw new Error("X is missing")'], ['good', 'module.exports = (api) => api.registerAction({ id: "b", execute() {} })']]) { fs.mkdirSync(path.join(d, n)); fs.writeFileSync(path.join(d, n, 'index.js'), code); }
   const r = new Registry(), err = console.error; console.error = () => {}; try { assert.deepStrictEqual(r.loadDir(d, {}), ['good']); } finally { console.error = err; }
@@ -411,4 +473,6 @@ test('OBS: command, right and wrong password, readable errors', async (t) => {
   await assert.rejects(obsRequest('X', {}, { address: shut.address, password: 'no' }), /wrong OBS password/);
   await assert.rejects(obsRequest('SetCurrentProgramScene', { sceneName: 'Foo' }, { address: open.address }), /No source was found/);
   await assert.rejects(obsRequest('X', {}, { address: '127.0.0.1:1' }), /not reachable/);
+  const sent = [], ctx = { emit() {}, obs: async (type) => { sent.push(type); return { outputActive: false }; } }; // keys made before "op" existed; already off = nothing to do
+  await runKey({ actions: [act('obs-replay', {}), act('obs-record', {}), act('obs-replay', { op: 'Stop' })] }, reg, ctx); assert.deepStrictEqual(sent, ['SaveReplayBuffer', 'ToggleRecord', 'GetReplayBufferStatus']);
 });

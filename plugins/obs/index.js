@@ -6,12 +6,20 @@ module.exports = (api) => {
     async execute(s, ctx) {
     await ctx.obs('SetCurrentProgramScene', { sceneName: s.scene || '' });
     },
+    async undo(s, ctx) {
+    return { type: 'obs-scene', settings: { scene: (await ctx.obs('GetCurrentProgramScene')).currentProgramSceneName } };
+    },
   });
   api.registerAction({
     id: "obs-record", name: "OBS: recording", category: "OBS", icon: "i:record", description: "",
     fields: [{"key": "op", "label": "What to do", "type": "select", "default": "Toggle", "options": [["Toggle", "Start / stop"], ["Start", "Start"], ["Stop", "Stop"]]}],
     async execute(s, ctx) {
-    await ctx.obs((s.op || 'Toggle') + 'Record');
+    const op = s.op || 'Toggle';
+    if (!['Start', 'Stop'].includes(op) || (await ctx.obs('GetRecordStatus')).outputActive !== (op === 'Start')) await ctx.obs(op + 'Record');
+    },
+    async undo(s, ctx) {
+    const op = s.op || 'Toggle', on = (await ctx.obs('GetRecordStatus')).outputActive;
+    return op === 'Save' || op === (on ? 'Start' : 'Stop') ? null : { type: 'obs-record', settings: { op: on ? 'Start' : 'Stop' } };
     },
   });
   api.registerAction({
@@ -29,10 +37,15 @@ module.exports = (api) => {
     },
   });
   api.registerAction({
-    id: "obs-replay", name: "OBS: save replay", category: "OBS", icon: "i:back", description: "",
-    fields: [],
+    id: "obs-replay", name: "OBS: replay", category: "OBS", icon: "i:back", description: "",
+    fields: [{"key": "op", "label": "What to do", "type": "select", "default": "Save", "options": [["Save", "Save the last moments"], ["Start", "Turn on"], ["Stop", "Turn off"]]}],
     async execute(s, ctx) {
-    await ctx.obs('SaveReplayBuffer');
+    const op = s.op || 'Save';
+    if (!['Start', 'Stop'].includes(op) || (await ctx.obs('GetReplayBufferStatus')).outputActive !== (op === 'Start')) await ctx.obs(op + 'ReplayBuffer');
+    },
+    async undo(s, ctx) {
+    const op = s.op || 'Save', on = (await ctx.obs('GetReplayBufferStatus')).outputActive;
+    return op === 'Save' || op === (on ? 'Start' : 'Stop') ? null : { type: 'obs-replay', settings: { op: on ? 'Start' : 'Stop' } };
     },
   });
   api.registerAction({

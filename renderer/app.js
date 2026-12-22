@@ -307,6 +307,20 @@ const copyKey = (i) => { S.clip = clone(page().keys[i] || newKey()); delete S.cl
 const pasteKey = (i) => { if (!S.clip) return; page().keys[i] = clone(S.clip); save(); renderView(); };
 const clearKey = (i) => { delete page().keys[i]; save(); renderView(); };
 
+// Cards of a list of actions, shared by the keys and by the automatic rules. edited(action) = one of its fields changed
+function actionCards(list, edited, note = () => null) {
+  const redraw = () => { save(); renderView(); }, swap = (a, b) => { if (!list[b]) return; [list[a], list[b]] = [list[b], list[a]]; redraw(); };
+  return list.map((a, n) => {
+    const def = actionDef(a.type) || { name: tr('{0} (missing)', a.type), icon: 'i:box', fields: [] }; a.settings = a.settings || {};
+    return h('div', { class: 'act' },
+      h('div', { class: 'act-h' }, iconEl(def.icon, 16), h('span', { class: 'grow' }, def.name), note(def),
+        h('button', { class: 'btn sm', title: tr('Move up'), 'aria-label': tr('Move up'), onclick: () => swap(n, n - 1) }, '↑'),
+        h('button', { class: 'btn sm', title: tr('Move down'), 'aria-label': tr('Move down'), onclick: () => swap(n, n + 1) }, '↓'),
+        h('button', { class: 'btn sm danger', title: tr('Remove'), 'aria-label': tr('Remove'), onclick: () => { list.splice(n, 1); redraw(); } }, '✕')),
+      def.fields.map((f) => fieldInput(f, a.settings, () => { save(); if (edited) edited(a); })));
+  });
+}
+
 function editor() {
   const wrap = h('div', { id: 'editor', class: 'sec' });
   if (S.sel == null) { wrap.append(h('p', { class: 'hint' }, tr('Select a key to edit it. Drag actions from the library, or drag a program / sound / picture from your PC straight onto the key.'))); return wrap; }
@@ -329,15 +343,7 @@ function editor() {
   wrap.append(h('h3', null, k.toggle ? tr('Actions (state {0}), run in order', S.st + 1) : tr('Actions, run in order')));
   const list = t.actions = t.actions || [];
   if (!list.length) wrap.append(h('p', { class: 'hint' }, tr('No actions. Click one in the library or drag it onto the key.')));
-  list.forEach((a, n) => {
-    const def = actionDef(a.type) || { name: tr('{0} (missing)', a.type), icon: 'i:box', fields: [] }; a.settings = a.settings || {};
-    wrap.append(h('div', { class: 'act' },
-      h('div', { class: 'act-h' }, iconEl(def.icon, 16), h('span', { class: 'grow' }, def.name),
-        h('button', { class: 'btn sm', onclick: () => { if (n) { [list[n - 1], list[n]] = [list[n], list[n - 1]]; save(); renderView(); } } }, '↑'),
-        h('button', { class: 'btn sm', onclick: () => { if (n < list.length - 1) { [list[n + 1], list[n]] = [list[n], list[n + 1]]; save(); renderView(); } } }, '↓'),
-        h('button', { class: 'btn sm danger', onclick: () => { list.splice(n, 1); save(); renderView(); } }, '✕')),
-      def.fields.map((f) => fieldInput(f, a.settings, () => { save(); autoIcon(t, a); }))));
-  });
+  wrap.append(...actionCards(list, (a) => autoIcon(t, a)));
   return wrap;
 }
 
@@ -689,13 +695,14 @@ function soundCard(s) {
 // ---------- Start ----------
 window.addEventListener('load', async function boot() {
   const init = await deck.init();
-  Object.assign(S, { cfg: init.config, actions: init.actions, update: init.update, plugins: init.plugins, pluginErrors: init.pluginErrors, dataDir: init.dataDir, info: init.info });
+  Object.assign(S, { cfg: init.config, actions: init.actions, update: init.update, rulesOn: init.rulesOn, plugins: init.plugins, pluginErrors: init.pluginErrors, dataDir: init.dataDir, info: init.info });
   if (init.deckOpen) S.fs = true;
   if (!DECK_WIN) S.mode = S.cfg.settings.mode || 'edit';
   TABS.push({ id: 'deck', icon: 'grid', title: 'Deck', render: deckTab },
     { id: 'apps', icon: 'layers', title: tr('Programs'), render: appsTab },
     { id: 'sounds', icon: 'music', title: tr('Sounds'), render: soundsTab },
     { id: 'profiles', icon: 'user', title: tr('Profiles'), render: profilesTab },
+    { id: 'rules', icon: 'zap', title: tr('Rules'), render: rulesTab },
     { id: 'plugins', icon: 'box', title: tr('Plugins'), render: pluginsTab },
     { id: 'usage', icon: 'clock', title: tr('App time'), render: usageTab },
     { id: 'settings', icon: 'settings', title: tr('Settings'), render: settingsTab, bottom: true });

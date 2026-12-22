@@ -12,9 +12,10 @@ Uno Stream Deck senza l'hardware: un deck di controllo gratuito e portable per W
 
 - **Tasti con pagine, cartelle e profili.** Ogni tasto esegue un'azione o una sequenza intera. Un profilo può attivarsi da solo quando il suo programma passa in primo piano.
 - **Deck a comparsa.** Una scorciatoia apre i tasti accanto al mouse, sopra il gioco. Ne premi uno con un clic o con i numeri 1-9 e il deck sparisce. Non toglie mai il focus al gioco.
+- **Regole automatiche.** Quando si apre un gioco o un programma, DeckForge fa quello che scegli: cambia profilo, porta Discord al 60%, accende il replay di OBS. Quando si chiude, tutto torna com'era.
 - **Tempo.** Quanto usi ogni programma e gioco: per ora, giorno e mese, sessioni, confronto con il periodo precedente. I dati non lasciano mai il tuo PC.
 - **Soundboard.** I suoni vanno nelle tue cuffie e su Discord insieme alla tua voce (serve un cavo audio virtuale come VB-CABLE). File, link diretti o audio importato da YouTube.
-- **OBS Studio.** Scene, registrazione, diretta, replay, camera virtuale, muto di una sorgente.
+- **OBS Studio.** Scene, registrazione, diretta, replay (accendi, spegni e salva), camera virtuale, muto di una sorgente.
 - **Discord e audio.** Muto del microfono, scorciatoie di Discord, volume di un singolo programma.
 - **Widget dal vivo.** Orologio, CPU, GPU, RAM, rete, temperature, Spotify; deck a schermo intero su un secondo monitor; finestrella delle statistiche sempre in primo piano.
 - **Scorciatoie globali** per ogni tasto, 16 temi, backup automatici, esportazione con suoni e icone.

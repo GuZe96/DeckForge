@@ -25,7 +25,11 @@ module.exports = (api) => {
     id: "profile", name: "Switch profile", category: "Navigation", icon: "i:user", description: "",
     fields: [{"key": "profileId", "label": "Profile", "type": "profile"}],
     async execute(s, ctx) {
+    if (s.from && s.from !== ctx.profile()) return;
     ctx.emit('nav', { type: 'profile', id: s.profileId });
+    },
+    async undo(s, ctx) {
+    return s.profileId && s.profileId !== ctx.profile() ? { type: 'profile', settings: { profileId: ctx.profile(), from: s.profileId } } : null;
     },
   });
 };

@@ -6,12 +6,18 @@ module.exports = (api) => {
     async execute(s, ctx) {
     ctx.live.cmd('mic-toggle');
     },
+    async undo(s, ctx) {
+    return ctx.live.state.mic == null ? null : { type: ctx.live.state.mic ? 'mic-mute' : 'mic-unmute', settings: {} };
+    },
   });
   api.registerAction({
     id: "mic-mute", name: "Microphone: mute (Windows)", category: "Audio", icon: "i:mic-off", description: "",
     fields: [],
     async execute(s, ctx) {
     ctx.live.cmd('mic-mute');
+    },
+    async undo(s, ctx) {
+    return ctx.live.state.mic == null ? null : { type: ctx.live.state.mic ? 'mic-mute' : 'mic-unmute', settings: {} };
     },
   });
   api.registerAction({
@@ -20,13 +26,20 @@ module.exports = (api) => {
     async execute(s, ctx) {
     ctx.live.cmd('mic-unmute');
     },
+    async undo(s, ctx) {
+    return ctx.live.state.mic == null ? null : { type: ctx.live.state.mic ? 'mic-mute' : 'mic-unmute', settings: {} };
+    },
   });
   api.registerAction({
     id: "app-volume", name: "Volume of one program", category: "Audio", icon: "i:vol-up", description: "Raises, lowers or mutes a single program, without touching the main volume",
     fields: [{"key": "app", "label": "Program (empty = the one you are using)", "type": "text", "placeholder": "e.g. spotify, chrome, discord"}, {"key": "op", "label": "What to do", "type": "select", "default": "up", "options": [["up", "Raise"], ["down", "Lower"], ["set", "Set to"], ["mute", "Mute on / off"]]}, {"key": "value", "label": "How much (%)", "type": "number", "default": 10, "min": 0, "max": 100}],
     async execute(s, ctx) {
     const v = Number(s.value) || 0, op = s.op || 'up';
-    await ctx.live.appVolume(s.app, op === 'set' || op === 'mute' ? op : 'add', op === 'down' ? -v : v);
+    await ctx.live.appVolume(s.app, op === 'up' || op === 'down' ? 'add' : op, op === 'down' ? -v : v);
+    },
+    async undo(s, ctx) {
+    const app = String(s.app || '').trim().toLowerCase().replace(/\.exe$/, '') || ctx.live.lastApp, n = await ctx.live.appVolume(app, 'get') - 1;
+    return { type: 'app-volume', settings: s.op === 'mute' ? { app, op: n >= 1000 ? 'on' : 'off' } : { app, op: 'set', value: n % 1000 } };
     },
   });
   api.registerAction({

@@ -1,16 +1,20 @@
-# DeckForge 1.2.0
+# DeckForge 1.3.0
 
 *Testo in italiano più in basso.*
 
 ## New
-- **Pop-up deck**: a shortcut opens the keys next to the mouse, on top of games and programs. Press them with a click or with the numbers 1-9 and it disappears. It never takes the focus. Choose the shortcut in Settings → General.
-- **App time**: a new tab with the time spent in each program and game, by hour, day and month, with sessions, longest session and comparison with the previous period. Everything stays on your PC, and recording can be turned off.
-- **Automatic updates**: new versions are downloaded from GitHub, checked against their SHA-256 fingerprint and used from the next start. No downloads during a full-screen game. It can be turned off in Settings.
-- **English and Italian**: the app follows the language of Windows; you can change it in Settings.
-- **New icon**, and the app now appears as DeckForge in Task Manager instead of Electron.
+- **Automatic rules**: a new tab. When a game or program opens, DeckForge does what you choose, for example switch profile, set Discord to 60% and turn on the OBS replay. When it closes, everything goes back as it was: profile, volume, microphone, OBS scene, recording and replay. Moving to another window does not end the rule.
+- **Try** button, to see what a rule does without opening the game.
+- **OBS replay**: the key can also turn it on and off, not only save it.
 
-## Updating from 1.1.0
-Version 1.1.0 does not update itself: replace the exe once and keep the `DeckForgeData` folder next to it. From now on it happens by itself.
+## Good to know
+- If Discord is not using audio yet, its volume is set as soon as you join a call.
+- A profile you change by hand during the game stays as you left it.
+- The stream is never stopped by itself: a game that crashes must not end it.
+- If you close DeckForge during a game, volume and profile go back at its next start.
+
+## Updating
+Version 1.2.0 updates itself. From 1.1.0 or earlier, replace the exe once and keep the `DeckForgeData` folder next to it.
 
 ## Install
 Download `DeckForge-portable.exe`, put it in a folder of your own and start it. Your data stays in `DeckForgeData/` next to the exe.
@@ -30,17 +34,21 @@ Get-FileHash .\DeckForge-portable.exe
 
 ---
 
-# DeckForge 1.2.0 (italiano)
+# DeckForge 1.3.0 (italiano)
 
 ## Novità
-- **Deck a comparsa**: una scorciatoia apre i tasti accanto al mouse, sopra giochi e programmi. Li premi con un clic o con i numeri 1-9 e il deck sparisce. Non toglie mai il focus. Scegli la scorciatoia in Impostazioni → Generale.
-- **Tempo**: una nuova scheda con il tempo passato in ogni programma e gioco, per ora, giorno e mese, con sessioni, sessione più lunga e confronto con il periodo precedente. Tutto resta sul tuo PC e la registrazione si può disattivare.
-- **Aggiornamenti automatici**: le nuove versioni vengono scaricate da GitHub, controllate con la loro impronta SHA-256 e usate dal prossimo avvio. Nessun download durante un gioco a schermo intero. Si può disattivare nelle Impostazioni.
-- **Italiano e inglese**: l'app segue la lingua di Windows; puoi cambiarla nelle Impostazioni.
-- **Nuova icona**, e in Gestione attività l'app ora appare come DeckForge invece che Electron.
+- **Regole automatiche**: una nuova scheda. Quando si apre un gioco o un programma, DeckForge fa quello che scegli, per esempio cambia profilo, porta Discord al 60% e accende il replay di OBS. Quando si chiude, tutto torna com'era: profilo, volume, microfono, scena, registrazione e replay di OBS. Passare a un'altra finestra non interrompe la regola.
+- Pulsante **Prova**, per vedere cosa fa una regola senza aprire il gioco.
+- **Replay di OBS**: il tasto può anche accenderlo e spegnerlo, non solo salvarlo.
 
-## Aggiornare dalla 1.1.0
-La versione 1.1.0 non si aggiorna da sola: sostituisci l'exe una volta e tieni accanto la cartella `DeckForgeData`. Da quel momento avviene da solo.
+## Buono a sapersi
+- Se Discord non sta ancora usando l'audio, il suo volume viene impostato appena entri in una chiamata.
+- Un profilo che cambi a mano durante il gioco resta come l'hai lasciato.
+- La diretta non viene mai fermata da sola: un gioco che va in crash non deve interromperla.
+- Se chiudi DeckForge durante un gioco, volume e profilo tornano com'erano al suo prossimo avvio.
+
+## Aggiornare
+La versione 1.2.0 si aggiorna da sola. Dalla 1.1.0 o precedenti sostituisci l'exe una volta e tieni accanto la cartella `DeckForgeData`.
 
 ## Installazione
 Scarica `DeckForge-portable.exe`, mettilo in una cartella tua e avvialo. I dati restano in `DeckForgeData/` accanto all'exe.

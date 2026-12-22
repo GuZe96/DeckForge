@@ -10,6 +10,7 @@ function defaultConfig() {
     version: 1,
     settings: { lang: '', autostart: false, startHidden: false, closeToTray: true, restoreFs: true, brightness: 100, showHotkey: '', popupHotkey: '', theme: 'dark', accent: '', updates: true, usage: true },
     activeProfile: 'p1',
+    rules: [], // automatic rules: core/rules.js
     profiles: [{
       id: 'p1', name: tr('Main'), cols: 8, rows: 4,
       pages: {
@@ -84,6 +85,7 @@ class Store {
     else { this.cfg = defaultConfig(); this.save(this.cfg); }
     const d = defaultConfig();
     this.cfg.settings = { ...d.settings, ...(this.cfg.settings || {}) };
+    this.cfg.rules = (Array.isArray(this.cfg.rules) ? this.cfg.rules : []).filter((r) => obj(r) && r.id && [r.apps, r.start, r.end].every(Array.isArray) && [...r.start, ...r.end].every(obj));
     return this.cfg;
   }
   // Automatic backups (at most 1 every 10 minutes: the last 20, plus the last one of each of the last 30 days of use) in DeckForgeData/backups

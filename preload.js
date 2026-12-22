@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('deck', {
   displays: call('win:displays'),
   fullscreen: call('win:fullscreen'),
   popup: call('popup'),
+  ruleTest: call('rules:test'),
   usageReport: call('usage:report'),
   usageEdit: call('usage:edit'),
   usageClear: call('usage:clear'),

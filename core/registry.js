@@ -13,11 +13,11 @@ class Registry {
 
   get(id) { return this.actions.get(id); }
 
-  // Serializable version (without execute) for the interface, in its language
+  // Serializable version (without functions) for the interface, in its language
   describe() {
     // the JSON round trip removes extra functions of user plugins, which would block the IPC (blank window)
     const text = (o, keys) => { for (const k of keys) if (typeof o[k] === 'string') o[k] = tr(o[k]); return o; };
-    return JSON.parse(JSON.stringify([...this.actions.values()].map(({ execute, ...rest }) => rest))).map((a) => {
+    return JSON.parse(JSON.stringify([...this.actions.values()].map(({ execute, undo, ...rest }) => ({ ...rest, undo: !!undo })))).map((a) => {
       for (const f of a.fields) { text(f, ['label', 'placeholder', ...(f.type === 'text' ? ['default'] : [])]); if (f.options) f.options = f.options.map(([v, l]) => [v, tr(l)]); }
       return text(a, ['name', 'category', 'description']);
     });

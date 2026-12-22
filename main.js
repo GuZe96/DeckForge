@@ -16,6 +16,7 @@ const { makePaste } = require('./core/paste');
 const { obsRequest } = require('./core/obs');
 const { checkUpdate, downloadUpdate, pendingUpdate, swapScript, RELEASES } = require('./core/update');
 const { Usage, identify } = require('./core/usage');
+const { Rules } = require('./core/rules');
 const ps = require('./core/ps');
 const { tr, setLang, pickLang } = require('./renderer/i18n');
 
@@ -53,7 +54,7 @@ const isRunning = (name) => new Promise((res) => require('child_process').execFi
 const cond = (s) => evalCond(s, live.state, isRunning);
 
 // Mini stats widget (small always-on-top window; position and state in mini.json)
-// mini.json also holds deckFs: the screen that had the full screen open, to reopen at start
+// mini.json also holds deckFs (the screen that had the full screen open, to reopen at start) and what the active rules must put back
 const MINI_FILE = path.join(DATA, 'mini.json');
 let mini = null; const statsUsers = new Set(); let statsRef = null;
 const miniCfg = () => { try { return JSON.parse(fs.readFileSync(MINI_FILE, 'utf8')); } catch { return {}; } };
@@ -85,7 +86,7 @@ const hotkey = async (combo, times) => {
   return sys.hotkey(combo, times);
 };
 const obs = (type, data) => { const s = store.cfg.settings; return obsRequest(type, data, { address: s.obsAddress, password: s.obsPassword }); };
-const ctx = { emit, sleep: sys.sleep, sys: { ...sys, hotkey }, paste: makePaste(clipboard, hotkey), obs, resolveMedia, dataDir: DATA, electron: { shell, clipboard }, log: console.log, live, toggleMini };
+const ctx = { emit, sleep: sys.sleep, sys: { ...sys, hotkey }, paste: makePaste(clipboard, hotkey), obs, resolveMedia, dataDir: DATA, electron: { shell, clipboard }, log: console.log, live, toggleMini, profile: () => store.cfg.activeProfile };
 
 function loadPlugins() {
   const apiBase = { electron: { shell, clipboard, dialog }, sys };
@@ -137,6 +138,8 @@ function buildTray() {
     { label: tr('Exit'), click: () => { quitting = true; app.quit(); } },
   ]));
 }
+
+const balloon = ({ msg, error }) => tray.displayBalloon({ iconType: error ? 'error' : 'info', title: 'DeckForge', content: msg });
 
 function createWindow() {
   const hidden = process.argv.includes('--hidden') || store.cfg.settings.startHidden;
@@ -261,6 +264,26 @@ function usageStart() {
   powerMonitor.on('suspend', usageSave); app.on('before-quit', usageSave);
 }
 
+// --- Automatic rules: every 3 seconds they look at the program in the foreground ---
+let rules = null;
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code !== 'ESRCH'; } }; // signal 0 only asks; "access denied" = it is there
+function rulesStart() {
+  rules = new Rules({ alive, list: () => store.cfg.rules, save: (state) => { miniSave({ rules: state }); emit('rules', rulesOn()); },
+    run: (actions, rule) => {
+      const told = new Set(); // OBS closed: one message, not one per action
+      return runKey({ actions }, registry, { ...ctx, emit: (ch, data) => {
+        if (ch !== 'toast' || win.isFocused()) emit(ch, data);
+        else if (!told.has(data.msg)) { told.add(data.msg); balloon(data); }
+      } }, rule);
+    } }, miniCfg().rules);
+  setInterval(() => {
+    const fg = live.state.app, who = fg && identify(fg);
+    rules.tick(who && { pid: fg.pid, exe: fg.exe.toLowerCase(), key: who.id.replace(/^game:/, ''), game: usage.isGame(who) }).catch((e) => console.error('[rules]', e));
+  }, 3000);
+}
+// { id: true if on trial }: the active ones
+const rulesOn = () => Object.fromEntries(rules ? [...rules.active].map(([id, a]) => [id, !!a.test]) : []);
+
 // --- New versions: the portable exe updates itself, a development copy only tells ---
 const EXE = process.env.PORTABLE_EXECUTABLE_FILE;
 let update = null, updating = false, restart = false; // { version, ready, error }
@@ -383,20 +406,21 @@ async function iconForApp({ id, name }) {
 
 function setupIpc() {
   ipcMain.handle('init', () => ({
-    config: store.cfg, deckOpen: !!deckWin, update, actions: registry.describe(), dataDir: DATA, plugins: loadedPlugins, pluginErrors: registry.errors,
+    config: store.cfg, deckOpen: !!deckWin, update, rulesOn: rulesOn(), actions: registry.describe(), dataDir: DATA, plugins: loadedPlugins, pluginErrors: registry.errors,
     info: { version: app.getVersion(), portable: !!process.env.PORTABLE_EXECUTABLE_DIR, exe: EXE || process.execPath },
   }));
   const changed = (e) => { applyHotkeys(); buildTray(); syncCfg(e.sender); };
   ipcMain.handle('cfg:save', (e, cfg) => { store.save(cfg); changed(e); });
   ipcMain.handle('cfg:reset', () => { store.backup(true); setLang(pickLang(app.getLocale())); store.save(require('./core/store').defaultConfig()); reloadWindows(); });
   ipcMain.handle('lang:apply', reloadWindows);
+  ipcMain.handle('rules:test', (_e, id) => rules.test(id));
   ipcMain.handle('settings:apply', (_e, s) => applySettings(s));
   // navigation and messages go to the window that pressed the key; audio stays on the main one
   ipcMain.handle('key:run', async (e, key) => {
     const fromPopup = !!popup && e.sender === popup.webContents;
     if (fromPopup) popupKeys(false); // a key that presses "1" or Esc must reach the program, not us
     await runKey(key, registry, { ...ctx, emit: (ch, data) => {
-      if (ch === 'toast' && fromPopup) tray.displayBalloon({ iconType: data.error ? 'error' : 'info', title: 'DeckForge', content: data.msg }); // the pop-up is already closed
+      if (ch === 'toast' && fromPopup) balloon(data); // the pop-up is already closed
       else if ((ch === 'nav' || ch === 'toast') && !e.sender.isDestroyed()) e.sender.send('emit', ch, data);
       else emit(ch, data);
     } });
@@ -517,7 +541,7 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
     live.start(emitAll);
     sys.keyboard(); // the first key must not wait for the helper to start
     if (SMOKE) return;
-    usageStart();
+    usageStart(); rulesStart();
     if (miniCfg().open) toggleMini(true);
     if (store.notice) dialog.showMessageBox({ type: 'warning', title: 'DeckForge', message: tr('Configuration recovered'), detail: store.notice });
     if (EXE) setTimeout(() => fs.rm(EXE + '.old', { force: true }, () => {}), 15000); // the version replaced by the last update
