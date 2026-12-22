@@ -317,18 +317,20 @@ test('new version: comparison, silence if GitHub does not answer, exe only with 
   assert.strictEqual(await checkUpdate('1.0.0', async () => { throw new Error('network'); }), null);
 });
 
-test('update: replaces an exe that is running; a damaged or cut download changes nothing', async (t) => {
-  const { installUpdate } = require('../core/update'), { createHash } = require('crypto'), { spawn } = require('child_process');
-  const d = tmpDir(t), exe = path.join(d, 'app.exe'), sha256 = createHash('sha256').update('NEW').digest('hex');
-  fs.copyFileSync(path.join(process.env.windir, 'System32', 'timeout.exe'), exe); const before = fs.readFileSync(exe);
-  const p = spawn(exe, ['/t', '30'], { stdio: ['pipe', 'ignore', 'ignore'], windowsHide: true }); const gone = new Promise((r) => p.once('exit', r)); await new Promise((r) => p.once('spawn', r));
-  try {
-    await assert.rejects(installUpdate({ url: 'u', sha256 }, exe, async (_u, f) => fs.writeFileSync(f, 'NE')), /damaged/);
-    await assert.rejects(installUpdate({ url: 'u', sha256 }, exe, async () => { throw new Error('cut'); }), /cut/);
-    assert.deepStrictEqual(fs.readdirSync(d), ['app.exe']); assert.ok(fs.readFileSync(exe).equals(before));
-    await installUpdate({ url: 'u', sha256 }, exe, async (_u, f) => fs.writeFileSync(f, 'NEW'));
-    assert.strictEqual(fs.readFileSync(exe, 'utf8'), 'NEW'); assert.deepStrictEqual(fs.readdirSync(d).sort(), ['app.exe', 'app.exe.old']); assert.strictEqual(p.exitCode, null); // it never stopped
-  } finally { p.kill(); await gone; }
+test('update: waits until the exe is free, then swaps it; a damaged or cut download changes nothing', async (t) => {
+  const { downloadUpdate, pendingUpdate, swapScript } = require('../core/update'), { createHash } = require('crypto'), { spawn } = require('child_process');
+  const d = path.join(tmpDir(t), "it's ’here’"), exe = path.join(d, 'app.exe'), sha256 = createHash('sha256').update('NEW').digest('hex'), u = { version: '1.3.0', url: 'u', sha256 };
+  fs.mkdirSync(d); fs.writeFileSync(exe, 'OLD');
+  await assert.rejects(downloadUpdate(u, exe, async (_u, f) => fs.writeFileSync(f, 'NE')), /damaged/);
+  await assert.rejects(downloadUpdate(u, exe, async () => { throw new Error('cut'); }), /cut/);
+  assert.deepStrictEqual(fs.readdirSync(d), ['app.exe']); assert.strictEqual(pendingUpdate(exe, '1.2.0'), null);
+  await downloadUpdate(u, exe, async (_u, f) => fs.writeFileSync(f, 'NEW')); fs.writeFileSync(exe + '.1.1.0.new', 'OLDER');
+  assert.strictEqual(pendingUpdate(exe, '1.2.0'), '1.3.0'); assert.deepStrictEqual(fs.readdirSync(d), ['app.exe', 'app.exe.1.3.0.new']);
+  // locked like the launcher of the portable exe does: others can only read it
+  const lock = spawn('powershell.exe', ['-NoProfile', '-Command', "$f = [IO.File]::Open($env:DK_F, 'Open', 'Read', 'Read'); 'locked'; Start-Sleep 2; $f.Close()"], { env: { ...process.env, DK_F: exe }, windowsHide: true });
+  await new Promise((r) => lock.stdout.once('data', r)); assert.throws(() => fs.renameSync(exe, exe + '.x'));
+  await sys.run(swapScript(exe, '1.3.0'), { shell: 'powershell', hidden: true, wait: true });
+  assert.strictEqual(fs.readFileSync(exe, 'utf8'), 'NEW'); assert.strictEqual(fs.readFileSync(exe + '.old', 'utf8'), 'OLD'); assert.strictEqual(pendingUpdate(exe, '1.3.0'), null);
 });
 
 test('pop-up deck: centered on the mouse, always inside the screen, big grids shrink', () => {

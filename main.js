@@ -14,7 +14,7 @@ const { pack, unpack, uniqueName } = require('./core/bundle');
 const { toAccelerator } = require('./core/accel');
 const { makePaste } = require('./core/paste');
 const { obsRequest } = require('./core/obs');
-const { checkUpdate, installUpdate, RELEASES } = require('./core/update');
+const { checkUpdate, downloadUpdate, pendingUpdate, swapScript, RELEASES } = require('./core/update');
 const { Usage, identify } = require('./core/usage');
 const ps = require('./core/ps');
 const { tr, setLang, pickLang } = require('./renderer/i18n');
@@ -261,17 +261,22 @@ function usageStart() {
 
 // --- New versions: the portable exe updates itself, a development copy only tells ---
 const EXE = process.env.PORTABLE_EXECUTABLE_FILE;
-let update = null, updating = false; // { version, ready, error }
+let update = null, updating = false, restart = false; // { version, ready, error }
 async function lookForUpdate() {
   if (!store.cfg.settings.updates || updating || (update && update.ready) || live.state.full) return; // full screen: no downloads during a game
   updating = true;
   try {
     const u = await checkUpdate(app.getVersion()); if (!u || (update && update.version === u.version)) return;
     let ready = false, error;
-    if (EXE && u.url) try { await installUpdate(u, EXE, sys.download); ready = true; } catch (e) { error = e.message; }
+    if (EXE && u.url) try { await downloadUpdate(u, EXE, sys.download); ready = true; } catch (e) { error = e.message; }
     update = { version: u.version, ready, error }; emit('update', update);
   } finally { updating = false; }
 }
+app.on('will-quit', (e) => {
+  if (!update || !update.ready || !(restart || store.cfg.settings.updates)) return;
+  e.preventDefault(); const args = ['--updated', ...(!win && process.argv.includes('--hidden') ? ['--hidden'] : [])]; // no window yet: it was starting with Windows;
+  sys.run(swapScript(EXE, update.version, restart && args), { shell: 'powershell', hidden: true }).catch(() => {}).finally(() => app.exit());
+});
 
 // --- yt-dlp: audio from YouTube into the sound library ---
 const YT = path.join(DATA, 'tools', 'yt-dlp.exe');
@@ -455,7 +460,7 @@ function setupIpc() {
   ipcMain.handle('spotify:cmd', (_e, c) => { spotify.cmd(c); return true; });
   ipcMain.handle('obs:test', async () => (await obs('GetVersion')).obsVersion);
   ipcMain.handle('update:open', () => shell.openExternal(RELEASES));
-  ipcMain.handle('app:restart', () => { app.relaunch({ execPath: EXE, args: [] }); app.quit(); });
+  ipcMain.handle('app:restart', () => { restart = true; app.quit(); });
   ipcMain.handle('win:displays', () => {
     const cur = screen.getDisplayMatching(win.getBounds()).id;
     return screen.getAllDisplays().map((d, i) => ({ id: d.id, label: tr('Screen {0} ({1}×{2})', i + 1, d.bounds.width, d.bounds.height), current: d.id === cur }));
@@ -496,6 +501,9 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
   app.on('window-all-closed', () => { if (quitting) app.quit(); });
   app.whenReady().then(() => {
     applyLang(); store.load(); applyLang(); // twice: the initial configuration is written in the language of Windows
+    // An update left waiting (Windows shut down without quitting the app) is put in place now. --updated = just tried, do not loop
+    const waiting = EXE && store.cfg.settings.updates && pendingUpdate(EXE, app.getVersion());
+    if (waiting) { update = { version: waiting, ready: true }; if (!process.argv.includes('--updated')) { restart = true; return app.quit(); } }
     loadPlugins();
     setupIpc();
     if (!SMOKE) applySettings(store.cfg.settings); // a test must not touch the start with Windows
