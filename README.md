@@ -2,7 +2,7 @@
 
 **English** · [Italiano](README.it.md)
 
-A Stream Deck without the hardware: a free, portable control deck for Windows, built for people who play, talk on Discord and stream.
+A Stream Deck without the hardware: a free, portable control deck for Windows, with Discord, OBS and audio controls built in.
 
 [**Download the latest version**](https://github.com/GuZe96/DeckForge/releases/latest) · one exe, nothing to install · English and Italian
 
