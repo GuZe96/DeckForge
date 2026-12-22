@@ -100,7 +100,9 @@ function applySettings(s) {
   if (process.platform === 'win32' && (app.isPackaged || s.autostart)) {
     const exe = EXE || process.execPath;
     const args = [...(app.isPackaged ? [] : [app.getAppPath()]), ...(s.startHidden ? ['--hidden'] : [])];
-    app.setLoginItemSettings({ openAtLogin: !!s.autostart, path: exe, args });
+    app.setLoginItemSettings({ openAtLogin: !!s.autostart, name: 'DeckForge', path: exe, args });
+    // up to 1.1.0 the entry was called "electron.app.Electron": left there, the app would start twice
+    for (const i of app.getLoginItemSettings({ path: exe }).launchItems) if (/^electron\.app\./.test(i.name)) app.setLoginItemSettings({ openAtLogin: false, name: i.name, path: exe });
   }
 }
 // Global shortcuts: show/hide, pop-up deck and those of the keys of the active profile. The main window presses the key, like a click
