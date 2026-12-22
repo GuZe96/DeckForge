@@ -8,6 +8,10 @@ Uno Stream Deck senza l'hardware: un deck di controllo gratuito e portable per W
 
 ![Il deck in modalità Modifica](docs/it/deck.png)
 
+Se ti è utile, puoi offrirmi un caffè:
+
+[![Offrimi un caffè](https://img.shields.io/badge/Offrimi%20un%20caff%C3%A8-Ko--fi-ff5e5b?logo=ko-fi&logoColor=white)](https://ko-fi.com/guze96)
+
 ## Cosa fa
 
 - **Tasti con pagine, cartelle e profili.** Ogni tasto esegue un'azione o una sequenza intera. Un profilo può attivarsi da solo quando il suo programma passa in primo piano.

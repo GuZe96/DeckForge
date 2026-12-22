@@ -8,6 +8,10 @@ A Stream Deck without the hardware: a free, portable control deck for Windows, b
 
 ![The deck in Edit mode](docs/deck.png)
 
+If you find it useful, you can buy me a coffee:
+
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-Ko--fi-ff5e5b?logo=ko-fi&logoColor=white)](https://ko-fi.com/guze96)
+
 ## What it does
 
 - **Keys with pages, folders and profiles.** Each key runs one action or a whole sequence. A profile can turn on by itself when its program comes to the foreground.
