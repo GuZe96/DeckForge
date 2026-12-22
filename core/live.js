@@ -1,9 +1,11 @@
-// Stato "live" del PC per tasti dinamici, condizioni e profili automatici:
-// microfono (muto?), volume, app in primo piano (PowerShell con Core Audio), CPU e RAM (os).
-// Comandi: mic-toggle, mic-mute, mic-unmute; "app id operazione valore nome" = volume di un solo programma.
+// "Live" state of the PC for dynamic keys, conditions and automatic profiles:
+// microphone (muted?), volume, foreground app (PowerShell with Core Audio), CPU and RAM (os).
+// app = { exe, path, desc } and full (full screen) are for the app time (core/usage.js).
+// Commands: mic-toggle, mic-mute, mic-unmute; "app id operation value name" = volume of a single program.
 const os = require('os');
 const path = require('path');
 const ps = require('./ps');
+const { tr } = require('../renderer/i18n');
 
 const PS = String.raw`Add-Type -TypeDefinition @'
 using System; using System.Collections.Generic; using System.Diagnostics; using System.Runtime.InteropServices;
@@ -30,9 +32,9 @@ public class Aud {
   static IAudioEndpointVolume Ep(int flow, int role = 1) { var e = (IMMDeviceEnumerator)new MMDeviceEnumeratorCom(); IMMDevice d; e.GetDefaultAudioEndpoint(flow, role, out d); var g = typeof(IAudioEndpointVolume).GUID; object o; d.Activate(ref g, 23, IntPtr.Zero, out o); return (IAudioEndpointVolume)o; }
   public static bool Mute(int flow) { bool m; Ep(flow).GetMute(out m); return m; }
   public static int Vol(int flow) { float v; Ep(flow).GetMasterVolumeLevelScalar(out v); return (int)Math.Round(v * 100); }
-  // predefinito e predefinito per le comunicazioni (Discord) possono essere due microfoni diversi
+  // default and default for communications (Discord) can be two different microphones
   public static void SetMute(int flow, bool m) { var g = Guid.Empty; Ep(flow, 1).SetMute(m, ref g); Ep(flow, 2).SetMute(m, ref g); }
-  // volume di un solo programma, su tutte le uscite attive; restituisce quante sessioni audio ha trovato
+  // volume of a single program, on all active outputs; returns how many audio sessions it found
   public static int App(string name, string op, float v) {
     var pids = new List<uint>(); foreach (var p in Process.GetProcessesByName(name)) pids.Add((uint)p.Id);
     var g = Guid.Empty; int found = 0, devs; bool mute = true; IMMDeviceCollection all;
@@ -52,9 +54,25 @@ public class Aud {
     return found;
   }
   public static uint Fg() { uint p; GetWindowThreadProcessId(GetForegroundWindow(), out p); return p; }
+  [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
+  [StructLayout(LayoutKind.Sequential)] struct MONITOR { public int size; public RECT all, work; public int flags; }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+  [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, int f);
+  [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, ref MONITOR i);
+  [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int access, bool inherit, uint pid);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr h, int f, System.Text.StringBuilder s, ref int n);
+  // Store apps live in a window of ApplicationFrameHost: the process of the inner one counts
+  public static uint FgApp() { uint p; var h = GetForegroundWindow(); if (h == IntPtr.Zero) return 0; var c = FindWindowEx(h, IntPtr.Zero, "Windows.UI.Core.CoreWindow", null); GetWindowThreadProcessId(c == IntPtr.Zero ? h : c, out p); return p; }
+  // also works with protected processes (anti-cheat, administrator), where Get-Process gives no path
+  public static string FileOf(uint pid) { var h = OpenProcess(0x1000, false, pid); if (h == IntPtr.Zero) return ""; var s = new System.Text.StringBuilder(1024); int n = 1024; var ok = QueryFullProcessImageName(h, 0, s, ref n); CloseHandle(h); return ok ? s.ToString() : ""; }
+  // covers the whole monitor and has no title bar (a maximized window has one)
+  public static bool Full() { var h = GetForegroundWindow(); RECT r; var m = new MONITOR { size = 40 }; return (GetWindowLong(h, -16) & 0xC00000) != 0xC00000 && GetWindowRect(h, out r) && GetMonitorInfo(MonitorFromWindow(h, 2), ref m) && r.L <= m.all.L && r.T <= m.all.T && r.R >= m.all.R && r.B >= m.all.B; }
 }
 '@
-$lastPid = 0; $fg = ''; $cmd = ''; $wait = 0
+$lastPid = 0; $fg = ''; $lastApp = 0; $app = $null; $cmd = ''; $wait = 0
 while (-not $q.IsCompleted) {
   while ($q.TryTake([ref]$cmd, $wait)) {
     $wait = 0
@@ -70,7 +88,16 @@ while (-not $q.IsCompleted) {
   }
   $p = [Aud]::Fg()
   if ($p -ne $lastPid) { $lastPid = $p; $fg = ''; try { $fg = (Get-Process -Id $p).ProcessName } catch {} }
-  $o = @{ mic = $null; muted = $null; vol = $null; fg = $fg }
+  $u = [Aud]::FgApp()
+  if ($u -ne $lastApp) {
+    $lastApp = $u; $app = $null
+    try {
+      $file = [Aud]::FileOf($u); $exe = if ($file) { [IO.Path]::GetFileNameWithoutExtension($file) } else { (Get-Process -Id $u).ProcessName }
+      $app = @{ exe = $exe; path = $file; desc = if ($file) { [Diagnostics.FileVersionInfo]::GetVersionInfo($file).FileDescription } else { '' } }
+    } catch {}
+  }
+  $o = @{ mic = $null; muted = $null; vol = $null; fg = $fg; app = $app; full = $false }
+  try { $o.full = $fg -ne 'explorer' -and [Aud]::Full() } catch {}
   try { $o.mic = [Aud]::Mute(1) } catch {}
   try { $o.muted = [Aud]::Mute(0); $o.vol = [Aud]::Vol(0) } catch {}
   Send ($o | ConvertTo-Json -Compress)
@@ -78,7 +105,7 @@ while (-not $q.IsCompleted) {
 }
 `;
 
-const IDLE = { mic: null, muted: null, vol: null, fg: '' };
+const IDLE = { mic: null, muted: null, vol: null, fg: '', app: null, full: false };
 const SELF = path.basename(process.execPath, '.exe').toLowerCase();
 
 class Live {
@@ -103,14 +130,14 @@ class Live {
   }
   cmd(name) {
     if (!/^mic-(toggle|mute|unmute)$/.test(name)) return;
-    if (!ps.send('live', name)) throw new Error('controllo del microfono non disponibile, riprova tra qualche secondo');
+    if (!ps.send('live', name)) throw new Error(tr('microphone control not available, try again in a few seconds'));
   }
-  // op: 'add' (±valore), 'set' (valore 0-100), 'mute' (alterna). Senza nome vale il programma usato per ultimo
+  // op: 'add' (±value), 'set' (value 0-100), 'mute' (toggles). Without a name, the program used last
   appVolume(name, op, value) {
     name = String(name || '').trim().replace(/\.exe$/i, '') || this.lastApp;
-    if (!name) throw new Error('nessun programma in primo piano');
+    if (!name) throw new Error(tr('no program in the foreground'));
     return new Promise((resolve, reject) => {
-      const id = String(++this.n), end = (n) => { clearTimeout(t); this.acks.delete(id); if (n) resolve(); else reject(new Error(n === 0 ? `"${name}" non sta usando l'audio` : 'controllo audio non disponibile')); };
+      const id = String(++this.n), end = (n) => { clearTimeout(t); this.acks.delete(id); if (n) resolve(); else reject(new Error(n === 0 ? tr('"{0}" is not using audio', name) : tr('audio control not available'))); };
       const t = setTimeout(end, 5000); this.acks.set(id, end);
       if (!ps.send('live', `app ${id} ${op} ${Number(value) || 0} ${name}`)) end();
     });

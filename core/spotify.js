@@ -1,5 +1,5 @@
-// Spotify (app desktop): brano in riproduzione e controlli tramite le sessioni multimediali di Windows (SMTC).
-// Nessun login né API key: legge la sessione "Spotify" già attiva nel sistema.
+// Spotify (desktop app): current song and controls through the Windows media sessions (SMTC).
+// No login and no API key: it reads the "Spotify" session already active in the system.
 const path = require('path');
 const ps = require('./ps');
 
@@ -54,7 +54,7 @@ class Spotify {
     const show = (s) => { this.last = s; emit('spotify', s); };
     if (this.on) return show(this.last);
     this.on = true;
-    ps.open('spotify', () => `$cacheDir = '${this.cache.replace(/'/g, "''")}'\n${PS}`, (line) => { try { show(JSON.parse(line)); } catch { /* riga incompleta */ } }, () => show({ app: false }));
+    ps.open('spotify', () => `$cacheDir = '${this.cache.replace(/'/g, "''")}'\n${PS}`, (line) => { try { show(JSON.parse(line)); } catch { /* incomplete line */ } }, () => show({ app: false }));
   }
   cmd(name) { if (['toggle', 'next', 'prev'].includes(name)) ps.send('spotify', name); }
 }

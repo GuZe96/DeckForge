@@ -1,7 +1,8 @@
 'use strict';
-// Mini-widget sempre in primo piano: CPU / GPU / RAM / rete. Riceve gli eventi 'stats' dal main.
+// Always-on-top mini widget: CPU / GPU / RAM / network. Receives the 'stats' events from the main process.
 const $ = (t, a = {}, ...k) => { const e = document.createElement(t); for (const [n, v] of Object.entries(a)) e.setAttribute(n, v); k.forEach((c) => e.append(c)); return e; };
 const w = document.getElementById('w');
+document.getElementById('x').title = tr('Close');
 document.getElementById('x').onclick = () => deck.miniClose();
 const rows = {};
 const mk = (id, label) => { const b = $('i'), v = $('b', {}, '—'); w.append($('div', { class: 'r' }, $('span', {}, label), $('div', { class: 'bar' }, b), v)); rows[id] = { b, v }; };

@@ -1,7 +1,7 @@
 {
   "name": "deckforge",
-  "version": "1.1.0",
-  "description": "Stream Deck software, portable & espandibile",
+  "version": "1.2.0",
+  "description": "DeckForge",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -9,7 +9,7 @@
     "dist": "electron-builder --win portable"
   },
   "keywords": [],
-  "author": "",
+  "author": "GuZe96",
   "license": "ISC",
   "type": "commonjs",
   "devDependencies": {
@@ -33,7 +33,10 @@
     "win": {
       "target": "portable",
       "icon": "assets/icon.ico",
-      "signAndEditExecutable": false
+      "signAndEditExecutable": true
+    },
+    "toolsets": {
+      "winCodeSign": "1.1.0"
     },
     "portable": {
       "artifactName": "DeckForge-portable.exe"

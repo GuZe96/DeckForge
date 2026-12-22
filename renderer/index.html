@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="it">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src * data: file:; media-src * file: data:; connect-src 'none'">
@@ -12,7 +12,9 @@
   <main id="view"></main>
   <div id="toast" role="status"></div>
   <div id="ctx"></div>
-  <dialog id="ask"><form method="dialog"><label id="ask-label"></label><input id="ask-input"><div class="row end"><button value="cancel" class="btn">Annulla</button><button value="ok" class="btn primary">OK</button></div></form></dialog>
+  <dialog id="ask"><form method="dialog"><label id="ask-label"></label><input id="ask-input"><div class="row end"><button value="cancel" class="btn">Cancel</button><button value="ok" class="btn primary">OK</button></div></form></dialog>
+  <script src="it.js"></script>
+  <script src="i18n.js"></script>
   <script src="icons.js"></script>
   <script src="keys.js"></script>
   <script src="app.js"></script>
@@ -20,5 +22,7 @@
   <script src="stats.js"></script>
   <script src="spotify.js"></script>
   <script src="meters.js"></script>
+  <script src="popup.js"></script>
+  <script src="usage.js"></script>
 </body>
 </html>

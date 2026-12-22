@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a2fb8"/><stop offset=".55" stop-color="#241552"/><stop offset="1" stop-color="#120a2b"/></linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a48bff"/><stop offset="1" stop-color="#3a2487"/></linearGradient>
+    <linearGradient id="key" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8b6dff"/><stop offset="1" stop-color="#5a3ee0"/></linearGradient>
+    <linearGradient id="hot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe27a"/><stop offset=".45" stop-color="#ff9a2e"/><stop offset="1" stop-color="#f0421c"/></linearGradient>
+    <radialGradient id="glow"><stop offset="0" stop-color="#ff8a2a" stop-opacity=".85"/><stop offset=".55" stop-color="#ff5a1f" stop-opacity=".3"/><stop offset="1" stop-color="#ff5a1f" stop-opacity="0"/></radialGradient>
+    <clipPath id="in"><rect x="8" y="8" width="240" height="240" rx="56"/></clipPath>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#body)"/>
+  <circle cx="170" cy="86" r="118" fill="url(#glow)" clip-path="url(#in)"/>
+  <rect x="11" y="11" width="234" height="234" rx="53" fill="none" stroke="url(#edge)" stroke-width="6"/>
+  <g fill="#0a0519" opacity=".55"><rect x="42" y="50" width="80" height="80" rx="20"/><rect x="42" y="142" width="80" height="80" rx="20"/><rect x="134" y="142" width="80" height="80" rx="20"/><rect x="134" y="50" width="80" height="80" rx="20"/></g>
+  <g fill="url(#key)"><rect x="42" y="42" width="80" height="80" rx="20"/><rect x="42" y="134" width="80" height="80" rx="20"/><rect x="134" y="134" width="80" height="80" rx="20"/></g>
+  <g fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="4" stroke-linecap="round"><path d="M60 45h44M60 137h44M152 137h44"/></g>
+  <rect x="130" y="34" width="88" height="88" rx="22" fill="url(#hot)"/>
+  <path d="M150 38h48" stroke="#fff6d0" stroke-width="4" stroke-linecap="round"/>
+  <path d="M182 46 152 84h18l-6 28 32-40h-19z" fill="#fff" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>
+</svg>

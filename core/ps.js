@@ -1,7 +1,7 @@
-// Un solo PowerShell per tutti gli aiutanti (tastiera, audio, statistiche, Spotify): un processo a testa costava ~110 MB l'uno.
-// Ogni aiutante gira in un runspace suo, così uno lento non ferma gli altri.
-// Righe verso PowerShell: "id testo" (comando), "id !base64" (avvia lo script), "id -" (fermalo). Da PowerShell: "id testo".
-// Dentro uno script: $q è la coda dei comandi (l'aiutante finisce con $q.IsCompleted), Send invia una riga.
+// One PowerShell for all helpers (keyboard, audio, stats, Spotify): a process each used to cost ~110 MB.
+// Every helper runs in its own runspace, so a slow one does not stop the others.
+// Lines to PowerShell: "id text" (command), "id !base64" (start the script), "id -" (stop it). From PowerShell: "id text".
+// Inside a script: $q is the command queue (the helper ends with $q.IsCompleted), Send sends a line.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -54,22 +54,22 @@ function connect() {
     }
   });
   const gone = () => {
-    if (proc !== c) return; // fermato da dispose()
+    if (proc !== c) return; // stopped by dispose()
     proc = null;
     if (helpers.size) retry = setTimeout(connect, 3000);
     for (const h of [...helpers.values()]) if (h.onGone) h.onGone();
   };
-  c.on('exit', gone); c.on('error', gone); // senza 'error' un avvio fallito chiude l'app
+  c.on('exit', gone); c.on('error', gone); // without 'error' a failed start closes the app
   c.stdin.on('error', () => {});
   for (const id of helpers.keys()) begin(id);
 }
 
-// script: funzione che dà il testo, richiamata anche quando PowerShell va riavviato
+// script: function that returns the text, called again when PowerShell has to be restarted
 function open(id, script, onLine, onGone) {
   helpers.set(id, { script, onLine, onGone });
   if (proc) begin(id); else connect();
 }
-// false = PowerShell non disponibile in questo momento
+// false = PowerShell not available right now
 function send(id, text) {
   if (!proc || !helpers.has(id)) return false;
   write(`${id} ${String(text).replace(/[\r\n]+/g, ' ')}`);

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verifica unica: unit test + avvio smoke di Electron (finestra, plugin, griglia, schede)."""
+"""One check for everything: unit tests + a smoke start of Electron (window, plugins, grid, tabs)."""
 import subprocess, sys, pathlib
 root = pathlib.Path(__file__).resolve().parent.parent
 def sh(cmd, t=120):
@@ -8,4 +8,4 @@ def sh(cmd, t=120):
 rc, out = sh('node --test tests/core.test.js'); print(out[-600:]); ok = rc == 0
 rc, out = sh('npx electron . --smoke'); print(out[-1200:])
 ok = ok and 'SMOKE OK' in out and '"keys":0' not in out and '[renderer:error]' not in out
-print('CHECK', 'OK' if ok else 'FALLITO'); sys.exit(0 if ok else 1)
+print('CHECK', 'OK' if ok else 'FAILED'); sys.exit(0 if ok else 1)

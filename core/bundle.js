@@ -1,8 +1,9 @@
-// File esportati completi: suoni e icone usati dai tasti viaggiano dentro il JSON ("files": nome -> base64).
+// Complete exported files: the sounds and icons used by the keys travel inside the JSON ("files": name → base64).
 const fs = require('fs');
 const path = require('path');
+const { tr } = require('../renderer/i18n');
 
-// Unici file accettati in un'importazione: niente sottocartelle né programmi
+// The only files accepted in an import: no subfolders, no programs
 const SAFE = /^(sounds|icons)\/[^\\/:*?"<>|\x00-\x1f]+\.(mp3|wav|ogg|flac|m4a|aac|opus|webm|png|jpe?g|gif|webp|svg|ico|bmp)$/i;
 const MAX = 200 * 1024 * 1024;
 
@@ -20,13 +21,13 @@ function pack(data, dataDir) {
   mapStrings(data.profiles, (s) => {
     if (!SAFE.test(s) || files[s] || !fs.existsSync(path.join(dataDir, s))) return s;
     const b = fs.readFileSync(path.join(dataDir, s)); size += b.length;
-    if (size > MAX) throw new Error('suoni e icone superano 200 MB: per spostare tutto copia la cartella DeckForgeData');
+    if (size > MAX) throw new Error(tr('sounds and icons exceed 200 MB: to move everything copy the DeckForgeData folder'));
     files[s] = b.toString('base64'); return s;
   });
   return { ...data, files };
 }
 
-// Scrive i file usati dai profili e aggiorna i nomi: un file diverso con lo stesso nome non viene mai sostituito
+// Writes the files used by the profiles and updates the names: a different file with the same name is never replaced
 function unpack(profiles, files, dataDir) {
   const names = new Map();
   return mapStrings(profiles, (s) => {

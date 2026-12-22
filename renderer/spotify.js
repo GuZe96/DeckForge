@@ -1,16 +1,16 @@
 'use strict';
-// Widget Spotify: copertina, titolo e controlli del brano in riproduzione (Spotify desktop, via sessioni multimediali di Windows).
+// Spotify widget: cover, title and controls of the current song (Spotify desktop, through the Windows media sessions).
 let SP = { app: false };
 let spStarted = false;
 const fmtT = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 function spFill(el) {
   const big = el.classList.contains('big');
-  // ricostruire il widget durante una pressione fa perdere il clic: si rifà solo se cambia qualcosa oltre alla posizione
+  // rebuilding the widget during a press loses the click: it is rebuilt only if something other than the position changes
   const pct = SP.dur ? Math.min(100, (SP.pos / SP.dur) * 100) : 0, sig = JSON.stringify({ ...SP, pos: 0 });
   if (el.dataset.sig === sig) { if (big && SP.app) { el.querySelector('.sp-prog div').style.width = pct + '%'; el.querySelector('.sp-time span').textContent = fmtT(SP.pos || 0); } return; }
   el.dataset.sig = sig;
-  if (!SP.app) { el.replaceChildren(I('music', big ? 36 : 22), h('div', { class: 'sp-t' }, 'Apri Spotify')); el.style.backgroundImage = ''; return; }
+  if (!SP.app) { el.replaceChildren(I('music', big ? 36 : 22), h('div', { class: 'sp-t' }, tr('Open Spotify'))); el.style.backgroundImage = ''; return; }
   const playing = SP.status === 'Playing';
   el.style.backgroundImage = SP.cover ? `url("${mediaUrl(SP.cover)}")` : '';
   el.classList.toggle('nocover', !SP.cover);

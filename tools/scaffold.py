@@ -1,154 +1,155 @@
 #!/usr/bin/env python3
-"""Genera i plugin standard (da una tabella dichiarativa) e le icone.
-Uso: python tools/scaffold.py   (idempotente: rigenera i file)"""
-import json, struct, zlib, pathlib
+"""Generates the standard plugins from a declarative table.
+Usage: python tools/scaffold.py   (idempotent: rewrites the files)
+Every text needs its Italian version in renderer/it.js (checked by the tests)."""
+import json, pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 F = lambda key, label, type='text', **kw: {'key': key, 'label': label, 'type': type, **kw}
 AUDIO = [{'name': 'Audio', 'extensions': ['mp3', 'wav', 'ogg', 'flac', 'm4a', 'aac', 'opus']}]
 
-# id plugin -> lista azioni. 'body' è il corpo JS di execute(s, ctx).
+# plugin id -> list of actions. 'body' is the JS body of execute(s, ctx).
 PLUGINS = {
-  'open-app': [dict(id='open-app', name='Apri programma / file', category='Sistema', icon='i:rocket',
-    description='Avvia un programma, file o cartella',
-    fields=[F('path', 'Programma / file / cartella', 'file', placeholder='C:\\Programmi\\app.exe'),
-            F('args', 'Argomenti (opzionale)'), F('cwd', 'Cartella di lavoro (opzionale)')],
+  'open-app': [dict(id='open-app', name='Open program / file', category='System', icon='i:rocket',
+    description='Starts a program, a file or a folder',
+    fields=[F('path', 'Program / file / folder', 'file', placeholder='C:\\Programs\\app.exe'),
+            F('args', 'Arguments (optional)'), F('cwd', 'Working folder (optional)')],
     body="""const p = (s.path || '').trim().replace(/^"(.*)"$/, '$1');
-    if (!p) throw new Error('Percorso mancante');
+    if (!p) throw new Error('Missing path');
     const args = ctx.sys.parseArgs(s.args);
     const cwd = (s.cwd || '').trim() || undefined;
-    // la cartella di lavoro serve ai programmi: documenti e cartelle li apre comunque Windows
+    // the working folder is for programs: documents and folders are opened by Windows anyway
     if (!args.length && !(cwd && /\\.(exe|com|bat|cmd)$/i.test(p))) { const r = await ctx.electron.shell.openPath(p); if (r) throw new Error(r); }
     else await ctx.sys.launch(p, args, { cwd });""")],
-  'open-url': [dict(id='open-url', name='Apri sito web', category='Sistema', icon='i:globe',
+  'open-url': [dict(id='open-url', name='Open website', category='System', icon='i:globe',
     fields=[F('url', 'URL', placeholder='https://...')],
     body="""let u = (s.url || '').trim();
-    if (!u) throw new Error('URL mancante');
+    if (!u) throw new Error('Missing URL');
     if (!/^[a-z][a-z0-9+.-]*:/i.test(u)) u = 'https://' + u;
     await ctx.electron.shell.openExternal(u);""")],
   'play-sound': [
-    dict(id='play-sound', name='Riproduci suono', category='Audio', icon='i:bell',
-      description='File locale (copiato in DeckForgeData/sounds) o link diretto a un file audio',
-      fields=[F('source', 'File o link', 'file', filters=AUDIO, copyTo='sounds', placeholder='https://.../suono.mp3'),
-              F('volume', 'Volume cuffie %', 'range', default=100, min=0, max=100),
-              F('volumeMic', 'Volume microfono (Discord) %', 'range', default=100, min=0, max=100),
-              F('loop', 'Ripeti in loop', 'checkbox', default=False),
-              F('mode', 'Se già in riproduzione', 'select', default='overlap',
-                options=[['overlap', 'Sovrapponi'], ['restart', 'Riavvia'], ['toggle', 'Play / Stop']])],
-      body="""if (/^https?:\\/\\/(www\\.|m\\.|music\\.)?(youtube\\.com|youtu\\.be)\\//i.test(s.source || '')) throw new Error('Link YouTube: importalo prima (scheda Suoni) e usa il file locale');
+    dict(id='play-sound', name='Play sound', category='Audio', icon='i:bell',
+      description='Local file (copied to DeckForgeData/sounds) or direct link to an audio file',
+      fields=[F('source', 'File or link', 'file', filters=AUDIO, copyTo='sounds', placeholder='https://.../sound.mp3'),
+              F('volume', 'Headphones volume %', 'range', default=100, min=0, max=100),
+              F('volumeMic', 'Microphone volume (Discord) %', 'range', default=100, min=0, max=100),
+              F('loop', 'Repeat in a loop', 'checkbox', default=False),
+              F('mode', 'If already playing', 'select', default='overlap',
+                options=[['overlap', 'Overlap'], ['restart', 'Restart'], ['toggle', 'Play / Stop']])],
+      body="""if (/^https?:\\/\\/(www\\.|m\\.|music\\.)?(youtube\\.com|youtu\\.be)\\//i.test(s.source || '')) throw new Error('YouTube link: import it first (Sounds tab) and use the local file');
     const src = ctx.resolveMedia(s.source);
-    if (!src) throw new Error('Sorgente audio mancante');
+    if (!src) throw new Error('Missing audio source');
     ctx.emit('audio:play', { src, volume: (s.volume ?? 100) / 100, volumeMic: (s.volumeMic ?? 100) / 100, loop: !!s.loop, mode: s.mode || 'overlap' });"""),
-    dict(id='stop-sound', name='Ferma tutti i suoni', category='Audio', icon='i:bell-off', fields=[],
+    dict(id='stop-sound', name='Stop all sounds', category='Audio', icon='i:bell-off', fields=[],
       body="ctx.emit('audio:stop', {});")],
-  'run-command': [dict(id='run-command', name='Esegui comando', category='Sistema', icon='i:keyboard',
-    fields=[F('command', 'Comando', 'textarea'),
+  'run-command': [dict(id='run-command', name='Run command', category='System', icon='i:keyboard',
+    fields=[F('command', 'Command', 'textarea'),
             F('shell', 'Shell', 'select', default='cmd', options=[['cmd', 'CMD'], ['powershell', 'PowerShell']]),
-            F('hidden', 'Finestra nascosta', 'checkbox', default=True),
-            F('wait', 'Attendi la fine (poi prosegue la sequenza)', 'checkbox', default=False)],
-    body="""if (!(s.command || '').trim()) throw new Error('Comando mancante');
+            F('hidden', 'Hidden window', 'checkbox', default=True),
+            F('wait', 'Wait for the end (then continue the sequence)', 'checkbox', default=False)],
+    body="""if (!(s.command || '').trim()) throw new Error('Missing command');
     await ctx.sys.run(s.command, { hidden: s.hidden !== false, wait: !!s.wait, shell: s.shell || 'cmd' });""")],
   'hotkey': [
-    dict(id='hotkey', name='Scorciatoia da tastiera', category='Tastiera', icon='i:keyboard',
-      description='Es. ctrl+shift+s, win+d, alt+f4, f5',
-      fields=[F('keys', 'Combinazione', 'hotkey', placeholder='ctrl+shift+s'), F('times', 'Ripetizioni', 'number', default=1, min=1, max=50)],
+    dict(id='hotkey', name='Keyboard shortcut', category='Keyboard', icon='i:keyboard',
+      description='E.g. ctrl+shift+s, win+d, alt+f4, f5',
+      fields=[F('keys', 'Combination', 'hotkey', placeholder='ctrl+shift+s'), F('times', 'Repetitions', 'number', default=1, min=1, max=50)],
       body="await ctx.sys.hotkey(s.keys, Math.max(1, Number(s.times) || 1));"),
-    dict(id='write-text', name='Scrivi testo', category='Tastiera', icon='i:type',
-      fields=[F('text', 'Testo', 'textarea'), F('enter', 'Premi Invio dopo', 'checkbox', default=False)],
+    dict(id='write-text', name='Write text', category='Keyboard', icon='i:type',
+      fields=[F('text', 'Text', 'textarea'), F('enter', 'Press Enter afterwards', 'checkbox', default=False)],
       body="""await ctx.paste(s.text || '');
     if (s.enter) { await ctx.sleep(80); await ctx.sys.hotkey('enter'); }""")],
-  'delay': [dict(id='delay', name='Pausa', category='Flusso', icon='i:clock',
-    fields=[F('ms', 'Millisecondi', 'number', default=500, min=0, max=600000)],
+  'delay': [dict(id='delay', name='Pause', category='Flow', icon='i:clock',
+    fields=[F('ms', 'Milliseconds', 'number', default=500, min=0, max=600000)],
     body="await ctx.sleep(Number(s.ms) || 0);")],
   'navigation': [
-    dict(id='folder', name='Cartella', category='Navigazione', icon='i:folder', description='Apre una sotto-pagina di tasti',
-      fields=[F('name', 'Nome cartella', default='Cartella'), F('folderId', '', 'hidden', default='@id')],
+    dict(id='folder', name='Folder', category='Navigation', icon='i:folder', description='Opens a sub-page of keys',
+      fields=[F('name', 'Folder name', default='Folder'), F('folderId', '', 'hidden', default='@id')],
       body="ctx.emit('nav', { type: 'folder', id: s.folderId, name: s.name });"),
-    dict(id='back', name='Indietro', category='Navigazione', icon='i:back', fields=[], body="ctx.emit('nav', { type: 'back' });"),
-    dict(id='home', name='Home', category='Navigazione', icon='i:home', fields=[], body="ctx.emit('nav', { type: 'home' });"),
-    dict(id='profile', name='Cambia profilo', category='Navigazione', icon='i:user',
-      fields=[F('profileId', 'Profilo', 'profile')], body="ctx.emit('nav', { type: 'profile', id: s.profileId });")],
+    dict(id='back', name='Back', category='Navigation', icon='i:back', fields=[], body="ctx.emit('nav', { type: 'back' });"),
+    dict(id='home', name='Home', category='Navigation', icon='i:home', fields=[], body="ctx.emit('nav', { type: 'home' });"),
+    dict(id='profile', name='Switch profile', category='Navigation', icon='i:user',
+      fields=[F('profileId', 'Profile', 'profile')], body="ctx.emit('nav', { type: 'profile', id: s.profileId });")],
 }
 
-PLUGINS['open-installed'] = [dict(id='open-installed', name='Apri programma installato', category='Sistema', icon='i:layers',
-    description='Sceglie tra i programmi installati nel PC (Start menu e app di Windows)',
-    fields=[F('appId', 'Programma', 'app'), F('appName', '', 'hidden')],
-    body="""if (!s.appId) throw new Error('Nessun programma scelto');
+PLUGINS['open-installed'] = [dict(id='open-installed', name='Open installed program', category='System', icon='i:layers',
+    description='Choose from the programs installed on this PC (Start menu and Windows apps)',
+    fields=[F('appId', 'Program', 'app'), F('appName', '', 'hidden')],
+    body="""if (!s.appId) throw new Error('No program chosen');
     await ctx.sys.launch('explorer.exe', ['shell:AppsFolder\\\\' + s.appId]);""")]
 
-# Media / volume: generati in ciclo da una tabella (id, nome, icona, VK, passi di default)
-MEDIA = [('vol-up', 'Volume +', 'i:vol-up', 0xAF, 5), ('vol-down', 'Volume −', 'i:vol-down', 0xAE, 5), ('mute', 'Muto', 'i:mute', 0xAD, 0),
-         ('play-pause', 'Play / Pausa', 'i:play-pause', 0xB3, 0), ('next-track', 'Traccia successiva', 'i:next', 0xB0, 0),
-         ('prev-track', 'Traccia precedente', 'i:prev', 0xB1, 0)]
+# Media / volume: generated from a table (id, name, icon, VK, default steps)
+MEDIA = [('vol-up', 'Volume +', 'i:vol-up', 0xAF, 5), ('vol-down', 'Volume −', 'i:vol-down', 0xAE, 5), ('mute', 'Mute', 'i:mute', 0xAD, 0),
+         ('play-pause', 'Play / Pause', 'i:play-pause', 0xB3, 0), ('next-track', 'Next track', 'i:next', 0xB0, 0),
+         ('prev-track', 'Previous track', 'i:prev', 0xB1, 0)]
 PLUGINS['system-media'] = [dict(id=i, name=n, category='Media', icon=ic,
-    fields=[F('steps', 'Passi', 'number', default=d, min=1, max=50)] if d else [],
+    fields=[F('steps', 'Steps', 'number', default=d, min=1, max=50)] if d else [],
     body=f"await ctx.sys.hotkey('{ {0xAF:'volumeup',0xAE:'volumedown',0xAD:'mute',0xB3:'playpause',0xB0:'next',0xB1:'prev'}[vk] }', Math.max(1, Number(s.steps) || 1));")
     for i, n, ic, vk, d in MEDIA]
 
-# Scorciatoie rapide di sistema
+# Quick system shortcuts
 PLUGINS['system-quick'] = [
-  dict(id='lock-pc', name='Blocca PC', category='Sistema', icon='i:lock', fields=[], body="await ctx.sys.run('rundll32.exe user32.dll,LockWorkStation');"),
-  dict(id='show-desktop', name='Mostra desktop', category='Sistema', icon='i:monitor', fields=[], body="await ctx.sys.hotkey('win+d');"),
-  dict(id='screenshot', name='Cattura schermo', category='Sistema', icon='i:camera', fields=[], body="await ctx.sys.hotkey('win+shift+s');"),
+  dict(id='lock-pc', name='Lock PC', category='System', icon='i:lock', fields=[], body="await ctx.sys.run('rundll32.exe user32.dll,LockWorkStation');"),
+  dict(id='show-desktop', name='Show desktop', category='System', icon='i:monitor', fields=[], body="await ctx.sys.hotkey('win+d');"),
+  dict(id='screenshot', name='Screenshot', category='System', icon='i:camera', fields=[], body="await ctx.sys.hotkey('win+shift+s');"),
 ]
 
-# Discord: le app non offrono API globali senza login OAuth, quindi si inviano le scorciatoie di Discord.
-# In Discord > Impostazioni > Scorciatoie imposta lo stesso tasto come GLOBALE (funziona anche a Discord in background).
-DISC = [('d-mute', 'Muta microfono', 'i:mic-off', 'ctrl+shift+m', 'Attiva/disattiva il microfono'),
-        ('d-deafen', 'Audio off (sordo)', 'i:headphones', 'ctrl+shift+d', 'Attiva/disattiva l\'audio in uscita'),
-        ('d-video', 'Videocamera', 'i:video', 'ctrl+shift+v', 'Attiva/disattiva la videocamera'),
-        ('d-ptt', 'Push-to-talk (toggle)', 'i:mic', 'ctrl+shift+p', 'Scorciatoia a scelta per il push-to-talk'),
-        ('d-answer', 'Rispondi alla chiamata', 'i:phone', 'ctrl+enter', 'Accetta la chiamata in arrivo'),
-        ('d-hangup', 'Chiudi chiamata', 'i:phone', 'ctrl+shift+h', 'Termina/rifiuta la chiamata'),
-        ('d-overlay', 'Overlay on/off', 'i:monitor', 'ctrl+shift+o', 'Mostra/nasconde l\'overlay (scorciatoia a scelta)')]
+# Discord: it has no global API without an OAuth login, so we send its shortcuts.
+# In Discord > Settings > Keybinds set the same key as GLOBAL (it also works with Discord in the background).
+DISC = [('d-mute', 'Mute microphone', 'i:mic-off', 'ctrl+shift+m', 'Turns the microphone on/off'),
+        ('d-deafen', 'Deafen', 'i:headphones', 'ctrl+shift+d', 'Turns the incoming audio on/off'),
+        ('d-video', 'Camera', 'i:video', 'ctrl+shift+v', 'Turns the camera on/off'),
+        ('d-ptt', 'Push-to-talk (toggle)', 'i:mic', 'ctrl+shift+p', 'Shortcut of your choice for push-to-talk'),
+        ('d-answer', 'Answer the call', 'i:phone', 'ctrl+enter', 'Accepts the incoming call'),
+        ('d-hangup', 'Hang up', 'i:phone', 'ctrl+shift+h', 'Ends or declines the call'),
+        ('d-overlay', 'Overlay on/off', 'i:monitor', 'ctrl+shift+o', 'Shows or hides the overlay (shortcut of your choice)')]
 PLUGINS['discord'] = [dict(id=i, name=n, category='Discord', icon=ic,
-    description=d + '. Imposta in Discord la stessa scorciatoia come globale.',
-    fields=[F('keys', 'Scorciatoia impostata in Discord', 'hotkey', default=k)],
+    description=d + '. Set the same shortcut as global in Discord.',
+    fields=[F('keys', 'Shortcut set in Discord', 'hotkey', default=k)],
     body="await ctx.sys.hotkey(s.keys);") for i, n, ic, k, d in DISC]
-PLUGINS['discord'].append(dict(id='d-open', name='Apri Discord', category='Discord', icon='i:message', fields=[],
+PLUGINS['discord'].append(dict(id='d-open', name='Open Discord', category='Discord', icon='i:message', fields=[],
     body="await ctx.electron.shell.openExternal('discord://');"))
 
-# --- Stato live, condizioni, mini-widget ---
+# --- Live state, conditions, mini widget ---
 PLUGINS['live'] = [
-  dict(id='mic-toggle', name='Microfono: muta / riattiva (Windows)', category='Audio', icon='i:mic-off', fields=[],
-    description='Muta il microfono predefinito di Windows (vale per tutte le app, Discord incluso se usa quel dispositivo)',
+  dict(id='mic-toggle', name='Microphone: mute / unmute (Windows)', category='Audio', icon='i:mic-off', fields=[],
+    description='Mutes the default Windows microphone (for every app, Discord included if it uses that device)',
     body="ctx.live.cmd('mic-toggle');"),
-  dict(id='mic-mute', name='Microfono: muta (Windows)', category='Audio', icon='i:mic-off', fields=[], body="ctx.live.cmd('mic-mute');"),
-  dict(id='mic-unmute', name='Microfono: riattiva (Windows)', category='Audio', icon='i:mic', fields=[], body="ctx.live.cmd('mic-unmute');"),
-  dict(id='app-volume', name='Volume di un programma', category='Audio', icon='i:vol-up',
-    description='Alza, abbassa o muta un solo programma, senza toccare il volume generale',
-    fields=[F('app', 'Programma (vuoto = quello che stai usando)', placeholder='es. spotify, chrome, discord'),
-            F('op', 'Cosa fare', 'select', default='up', options=[['up', 'Alza'], ['down', 'Abbassa'], ['set', 'Imposta a'], ['mute', 'Muto sì / no']]),
-            F('value', 'Quanto (%)', 'number', default=10, min=0, max=100)],
+  dict(id='mic-mute', name='Microphone: mute (Windows)', category='Audio', icon='i:mic-off', fields=[], body="ctx.live.cmd('mic-mute');"),
+  dict(id='mic-unmute', name='Microphone: unmute (Windows)', category='Audio', icon='i:mic', fields=[], body="ctx.live.cmd('mic-unmute');"),
+  dict(id='app-volume', name='Volume of one program', category='Audio', icon='i:vol-up',
+    description='Raises, lowers or mutes a single program, without touching the main volume',
+    fields=[F('app', 'Program (empty = the one you are using)', placeholder='e.g. spotify, chrome, discord'),
+            F('op', 'What to do', 'select', default='up', options=[['up', 'Raise'], ['down', 'Lower'], ['set', 'Set to'], ['mute', 'Mute on / off']]),
+            F('value', 'How much (%)', 'number', default=10, min=0, max=100)],
     body="""const v = Number(s.value) || 0, op = s.op || 'up';
     await ctx.live.appVolume(s.app, op === 'set' || op === 'mute' ? op : 'add', op === 'down' ? -v : v);"""),
-  dict(id='cond', name='Condizione (se… salta le azioni successive)', category='Flusso', icon='i:layers',
-    description="Se la condizione NON è vera, salta le N azioni seguenti. Con 'Inverti' = sì salta quando è vera (come un 'altrimenti').",
-    fields=[F('cond', 'Condizione', 'select', default='fg', options=[['fg', "App in primo piano (nome processo)"], ['running', 'Programma in esecuzione (nome.exe)'], ['mic-muted', 'Microfono mutato'], ['time', 'Fascia oraria (22:00-06:00)'], ['cpu', 'CPU sopra % (valore)']]),
-            F('value', 'Valore', placeholder='es. chrome / 22:00-06:00 / 80'),
-            F('negate', 'Inverti', 'select', default='no', options=[['no', 'No'], ['yes', 'Sì']]),
-            F('skip', 'Azioni da saltare se falsa', 'number', default=1)],
-    body="/* valutata dall'esecutore */"),
-  dict(id='mini-stats', name='Mini statistiche: mostra / nascondi', category='Sistema', icon='i:pulse', fields=[],
-    description='Finestrella sempre in primo piano con CPU, GPU, RAM e rete',
+  dict(id='cond', name='Condition (if… skip the next actions)', category='Flow', icon='i:layers',
+    description='If the condition is NOT true, skips the next N actions. With "Invert" = yes it skips them when it is true (like an "else").',
+    fields=[F('cond', 'Condition', 'select', default='fg', options=[['fg', 'App in the foreground (process name)'], ['running', 'Program running (name.exe)'], ['mic-muted', 'Microphone muted'], ['time', 'Time range (22:00-06:00)'], ['cpu', 'CPU above % (value)']]),
+            F('value', 'Value', placeholder='e.g. chrome / 22:00-06:00 / 80'),
+            F('negate', 'Invert', 'select', default='no', options=[['no', 'No'], ['yes', 'Yes']]),
+            F('skip', 'Actions to skip if false', 'number', default=1)],
+    body="/* evaluated by the executor */"),
+  dict(id='mini-stats', name='Mini stats: show / hide', category='System', icon='i:pulse', fields=[],
+    description='Small always-on-top window with CPU, GPU, RAM and network',
     body="ctx.toggleMini();"),
 ]
 
-# OBS Studio (obs-websocket, indirizzo e password in Impostazioni)
-SWITCH = [F('op', 'Cosa fare', 'select', default='Toggle', options=[['Toggle', 'Avvia / ferma'], ['Start', 'Avvia'], ['Stop', 'Ferma']])]
+# OBS Studio (obs-websocket, address and password in Settings)
+SWITCH = [F('op', 'What to do', 'select', default='Toggle', options=[['Toggle', 'Start / stop'], ['Start', 'Start'], ['Stop', 'Stop']])]
 PLUGINS['obs'] = [
-  dict(id='obs-scene', name='OBS: cambia scena', category='OBS', icon='i:layers', fields=[F('scene', 'Nome della scena', placeholder='come scritto in OBS')],
+  dict(id='obs-scene', name='OBS: switch scene', category='OBS', icon='i:layers', fields=[F('scene', 'Scene name', placeholder='as written in OBS')],
     body="await ctx.obs('SetCurrentProgramScene', { sceneName: s.scene || '' });"),
-  dict(id='obs-record', name='OBS: registrazione', category='OBS', icon='i:record', fields=SWITCH, body="await ctx.obs((s.op || 'Toggle') + 'Record');"),
-  dict(id='obs-stream', name='OBS: diretta', category='OBS', icon='i:net', fields=SWITCH, body="await ctx.obs((s.op || 'Toggle') + 'Stream');"),
-  dict(id='obs-mute', name='OBS: muta / riattiva sorgente audio', category='OBS', icon='i:mic-off', fields=[F('input', 'Nome della sorgente', placeholder='es. Mic/Aux')],
+  dict(id='obs-record', name='OBS: recording', category='OBS', icon='i:record', fields=SWITCH, body="await ctx.obs((s.op || 'Toggle') + 'Record');"),
+  dict(id='obs-stream', name='OBS: stream', category='OBS', icon='i:net', fields=SWITCH, body="await ctx.obs((s.op || 'Toggle') + 'Stream');"),
+  dict(id='obs-mute', name='OBS: mute / unmute audio source', category='OBS', icon='i:mic-off', fields=[F('input', 'Source name', placeholder='e.g. Mic/Aux')],
     body="await ctx.obs('ToggleInputMute', { inputName: s.input || '' });"),
-  dict(id='obs-replay', name='OBS: salva replay', category='OBS', icon='i:back', fields=[], body="await ctx.obs('SaveReplayBuffer');"),
-  dict(id='obs-cam', name='OBS: camera virtuale', category='OBS', icon='i:video', fields=[], body="await ctx.obs('ToggleVirtualCam');"),
+  dict(id='obs-replay', name='OBS: save replay', category='OBS', icon='i:back', fields=[], body="await ctx.obs('SaveReplayBuffer');"),
+  dict(id='obs-cam', name='OBS: virtual camera', category='OBS', icon='i:video', fields=[], body="await ctx.obs('ToggleVirtualCam');"),
 ]
 
-TEMPLATE = """// Generato da tools/scaffold.py — puoi modificarlo liberamente (non verrà sovrascritto se rimuovi il plugin dalla tabella).
+TEMPLATE = """// Generated by tools/scaffold.py: change the table there, not this file.
 module.exports = (api) => {
 %s};
 """
@@ -170,54 +171,8 @@ def write_plugins():
         body = ''.join(ACTION % (j(a['id']), j(a['name']), j(a['category']), j(a['icon']), j(a.get('description', '')),
                                  j(a['fields']), a['body']) for a in actions)
         (d / 'index.js').write_text(TEMPLATE % body, encoding='utf-8')
-    print(f'plugin: {len(PLUGINS)} cartelle, {sum(len(a) for a in PLUGINS.values())} azioni')
-
-
-# --- Icone (PNG/ICO puri, senza dipendenze) ---
-def render(size):
-    S = 2  # supersampling
-    n = size * S
-    cols = [(124, 92, 255), (45, 200, 160), (255, 140, 66), (80, 160, 255), (255, 90, 120), (240, 200, 60)]
-    px = bytearray(n * n * 4)
-
-    def inside(x, y, x0, y0, x1, y1, r):
-        if x < x0 or x > x1 or y < y0 or y > y1: return False
-        cx = min(max(x, x0 + r), x1 - r); cy = min(max(y, y0 + r), y1 - r)
-        return (x - cx) ** 2 + (y - cy) ** 2 <= r * r
-    for y in range(n):
-        for x in range(n):
-            fx, fy = x / n, y / n
-            c = None
-            if inside(fx, fy, 0.03, 0.03, 0.97, 0.97, 0.2):
-                c = (24, 24, 30)
-                for k in range(6):
-                    cx, cy = k % 3, k // 3
-                    x0, y0 = 0.14 + cx * 0.265, 0.2 + cy * 0.33
-                    if inside(fx, fy, x0, y0, x0 + 0.22, y0 + 0.27, 0.06): c = cols[k]
-            if c: i = (y * n + x) * 4; px[i:i + 4] = bytes(c) + b'\xff'
-    out = bytearray()
-    for y in range(size):
-        out.append(0)
-        for x in range(size):
-            acc = [0, 0, 0, 0]
-            for dy in range(S):
-                for dx in range(S):
-                    i = ((y * S + dy) * n + x * S + dx) * 4
-                    a = px[i + 3]
-                    acc[0] += px[i] * a; acc[1] += px[i + 1] * a; acc[2] += px[i + 2] * a; acc[3] += a
-            a = acc[3]
-            out += bytes((acc[0] // a, acc[1] // a, acc[2] // a, a // (S * S)) if a else (0, 0, 0, 0))
-    ch = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
-    return b'\x89PNG\r\n\x1a\n' + ch(b'IHDR', struct.pack('>IIBBBBB', size, size, 8, 6, 0, 0, 0)) + ch(b'IDAT', zlib.compress(bytes(out), 9)) + ch(b'IEND', b'')
-
-
-def write_icons():
-    a = ROOT / 'assets'; a.mkdir(exist_ok=True)
-    big, tray = render(256), render(32)
-    (a / 'icon.png').write_bytes(big); (a / 'tray.png').write_bytes(tray)
-    (a / 'icon.ico').write_bytes(struct.pack('<HHH', 0, 1, 1) + struct.pack('<BBBBHHII', 0, 0, 0, 0, 1, 32, len(big), 22) + big)
-    print('icone generate')
+    print(f'plugins: {len(PLUGINS)} folders, {sum(len(a) for a in PLUGINS.values())} actions')
 
 
 if __name__ == '__main__':
-    write_plugins(); write_icons()
+    write_plugins()

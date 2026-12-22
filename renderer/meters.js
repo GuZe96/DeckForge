@@ -1,22 +1,22 @@
 'use strict';
-// Widget statistiche per i tasti: CPU, RAM, GPU, rete, temperature. In formato 2×2 mostrano anche il grafico dell'ultimo minuto.
-// CPU e RAM arrivano dal flusso "live" (sempre attivo); GPU, rete e temperature da "stats", avviato solo se un tasto li usa.
+// Stats widgets for the keys: CPU, RAM, GPU, network, temperatures. In 2×2 they also show the graph of the last minute.
+// CPU and RAM come from the "live" stream (always on); GPU, network and temperatures from "stats", started only if a key uses them.
 const HIST = { cpu: [], ram: [], gpu: [], rx: [], tx: [], tcpu: [], tgpu: [] };
 let lastStats = null, statsAsked = false;
-const METERS = { cpu: 'CPU', ram: 'RAM', gpu: 'GPU', net: 'Rete', temp: 'Temperature' };
+const METERS = { cpu: 'CPU', ram: 'RAM', gpu: 'GPU', net: tr('Network'), temp: tr('Temperatures') };
 
 function needStats() { if (!statsAsked) { statsAsked = true; deck.statsStart('widget'); } }
 const fmtRate = (n) => { const u = ['B', 'KB', 'MB', 'GB']; let i = 0; while (n >= 1024 && i < 3) { n /= 1024; i++; } return (n >= 100 || !i ? n.toFixed(0) : n.toFixed(1)) + ' ' + u[i] + '/s'; };
 const lastOf = (id) => HIST[id][HIST[id].length - 1];
 const pctLevel = (v, warn = 70) => (v >= 90 ? 'crit' : v >= warn ? 'warn' : '');
-const tempLevel = (c) => (c >= 85 ? 'crit' : c >= 70 ? 'warn' : ''); // stesse soglie della scheda Sistema
-// '…' finché non arrivano dati, '—' se il sensore non c'è
+const tempLevel = (c) => (c >= 85 ? 'crit' : c >= 70 ? 'warn' : ''); // same thresholds as the System tab
+// '…' until data arrives, '—' if the sensor is missing
 const temps = () => [['CPU', 'cpu'], ['GPU', 'gpu']].map(([name, id]) => {
   const c = lastStats && lastStats[id] ? lastStats[id].temp : null;
   return { name, c, text: c != null ? Math.round(c) + '°C' : lastStats ? '—' : '…' };
 });
 
-// linea + area: 60 campioni, il più recente a destra
+// line + area: 60 samples, the most recent on the right
 function graph(series, max) {
   const NS = 'http://www.w3.org/2000/svg';
   const sv = (tag, a) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); return e; };
@@ -35,7 +35,7 @@ function meterFill(el) {
   let value = '…', sub = '', series = [HIST[id] || []], max = 100, lv = '';
   if (id === 'cpu' || id === 'ram') {
     const v = lastOf(id);
-    if (v != null) { value = v + '%'; sub = 'picco ' + Math.max(...HIST[id]) + '%'; lv = pctLevel(v, id === 'ram' ? 75 : 70); }
+    if (v != null) { value = v + '%'; sub = tr('peak {0}%', Math.max(...HIST[id])); lv = pctLevel(v, id === 'ram' ? 75 : 70); }
   } else if (id === 'gpu') {
     const g = s && s.gpu;
     if (s && !g) value = '—';

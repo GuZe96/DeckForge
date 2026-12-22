@@ -1,4 +1,5 @@
-// Condizioni per le macro e nomi delle app: usati da main.js (macro e profilo automatico).
+// Conditions for macros and app names: used by main.js (macros and automatic profile).
+const { tr } = require('../renderer/i18n');
 const appList = (s) => String(s || '').toLowerCase().split(/[,;]/).map((a) => a.trim().replace(/\.exe$/, '')).filter(Boolean);
 
 async function evalCond(s, st, isRunning, now = new Date()) {
@@ -8,18 +9,18 @@ async function evalCond(s, st, isRunning, now = new Date()) {
   else if (s.cond === 'mic-muted') r = st.mic === true;
   else if (s.cond === 'cpu') { const max = parseFloat(v); r = st.cpu > (Number.isFinite(max) ? max : 80); }
   else if (s.cond === 'time') {
-    const m = v.match(/^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$/); if (!m) throw new Error('Fascia oraria non valida (es. 22:00-06:00)');
+    const m = v.match(/^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$/); if (!m) throw new Error(tr('Invalid time range (e.g. 22:00-06:00)'));
     const t = now.getHours() * 60 + now.getMinutes(), a = +m[1] * 60 + +m[2], b = +m[3] * 60 + +m[4];
     r = a <= b ? t >= a && t < b : t >= a || t < b;
   }
   return s.negate === 'yes' ? !r : r;
 }
 
-// Profilo automatico: con un'app associata in primo piano passa al suo profilo, quando se ne va torna a quello di prima.
-// auto = { to, back } mentre il profilo attivo l'ha scelto l'app; go = profilo da attivare adesso (o null)
+// Automatic profile: with a linked app in the foreground it switches to its profile, when the app leaves it goes back to the previous one.
+// auto = { to, back } while the active profile was chosen by the app; go = profile to activate now (or null)
 function autoProfile(profiles, active, fg, auto) {
   const p = profiles.find((x) => appList(x.autoApp).includes(String(fg).toLowerCase()));
-  const ours = auto && auto.to === active; // cambiato a mano nel frattempo: si lascia la scelta dell'utente
+  const ours = auto && auto.to === active; // changed by hand meanwhile: the choice of the user stays
   if (p) return p.id === active ? { go: null, auto: ours ? auto : null } : { go: p.id, auto: { to: p.id, back: ours ? auto.back : active } };
   return { go: ours && profiles.some((x) => x.id === auto.back) ? auto.back : null, auto: null };
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Crea lo scheletro di un nuovo plugin.
-  python tools/new_plugin.py mio-plugin            -> plugins/mio-plugin (nel progetto)
-  python tools/new_plugin.py mio-plugin --user     -> DeckForgeData/plugins/mio-plugin (accanto all'exe, senza rebuild)"""
+"""Creates the skeleton of a new plugin.
+  python tools/new_plugin.py my-plugin            -> plugins/my-plugin (in the project)
+  python tools/new_plugin.py my-plugin --user     -> DeckForgeData/plugins/my-plugin (next to the exe, no rebuild)"""
 import sys, pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -14,13 +14,13 @@ d = base / pid
 d.mkdir(parents=True, exist_ok=True)
 (d / 'index.js').write_text(f"""module.exports = (api) => {{
   api.registerAction({{
-    id: '{pid}', name: '{pid}', category: 'Altro', icon: '🧩', description: '',
-    fields: [{{ key: 'text', label: 'Testo', type: 'text' }}],
-    // s = impostazioni del tasto, ctx = {{ emit, sleep, sys, paste, obs, live, resolveMedia, electron, dataDir }}
+    id: '{pid}', name: '{pid}', category: 'Other', icon: '🧩', description: '',
+    fields: [{{ key: 'text', label: 'Text', type: 'text' }}],
+    // s = settings of the key, ctx = {{ emit, sleep, sys, paste, obs, live, resolveMedia, electron, dataDir }}
     async execute(s, ctx) {{
-      ctx.emit('toast', {{ msg: 'Ciao da {pid}: ' + (s.text || '') }});
+      ctx.emit('toast', {{ msg: 'Hello from {pid}: ' + (s.text || '') }});
     }},
   }});
 }};
 """, encoding='utf-8')
-print('creato', d)
+print('created', d)

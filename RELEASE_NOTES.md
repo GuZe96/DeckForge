@@ -1,35 +1,27 @@
-# DeckForge 1.1.0
+# DeckForge 1.2.0
 
-## Novità
-- **Scorciatoia globale per ogni tasto**: si preme da qualsiasi programma.
-- **Volume di un solo programma**: alza, abbassa, imposta o muta, senza toccare il volume generale.
-- **OBS Studio**: scena, registrazione, diretta, muto di una sorgente, replay, camera virtuale. Indirizzo e password in Impostazioni.
-- **Annulla e Ripeti** (Ctrl+Z, Ctrl+Y) per le modifiche a tasti, pagine e profili.
-- **Tastiera**: Ctrl+C, Ctrl+V e Canc sul tasto selezionato; Tab e Invio per usare la griglia senza mouse.
-- **Profilo automatico**: quando il programma associato lascia il primo piano, torna il profilo di prima.
-- **Esportazione completa**: il file contiene anche i suoni e le icone usati. I file esportati con la 1.0.0 si importano ancora.
-- Avviso quando esce una nuova versione (disattivabile). Non scarica nulla da solo.
-- L'app riparte nell'ultima modalità usata, Modifica o Esegui.
+## New
+- **Pop-up deck**: a shortcut opens the keys next to the mouse, on top of games and programs. Press them with a click or with the numbers 1-9 and it disappears. It never takes the focus. Choose the shortcut in Settings → General.
+- **App time**: a new tab with the time spent in each program and game, by hour, day and month, with sessions, longest session and comparison with the previous period. Everything stays on your PC, and recording can be turned off.
+- **Automatic updates**: new versions are downloaded from GitHub, checked against their SHA-256 fingerprint and used from the next start. No downloads during a full-screen game. It can be turned off in Settings.
+- **English and Italian**: the app follows the language of Windows; you can change it in Settings.
+- **New icon**, and the app now appears as DeckForge in Task Manager instead of Electron.
 
-## Correzioni
-- Un salvataggio non riuscito viene segnalato e ritentato.
-- Una configurazione rovinata riparte dall'ultimo backup valido, con un avviso.
-- "Scrivi testo" rimette negli appunti quello che c'era prima.
-- Gli errori dei plugin si leggono nella scheda Plugin.
-- Un avviso compare se una scorciatoia globale è già usata da un altro programma.
-- Un solo processo PowerShell al posto di quattro; grafici a 30 disegni al secondo.
-- Electron 45.8.2.
+## Updating from 1.1.0
+Version 1.1.0 does not update itself: replace the exe once and keep the `DeckForgeData` folder next to it. From now on it happens by itself.
 
-## Installazione
-Scarica `DeckForge-portable.exe`, mettilo in una cartella tua e avvialo. I dati restano in `DeckForgeData/` accanto all'exe: per aggiornare sostituisci solo l'exe.
-L'eseguibile non è firmato: Windows SmartScreen può mostrare un avviso. Per controllare il file, confronta l'impronta con quella in `DeckForge-portable.exe.sha256`:
+## Install
+Download `DeckForge-portable.exe`, put it in a folder of your own and start it. Your data stays in `DeckForgeData/` next to the exe.
+The exe is not signed: Windows SmartScreen may show a warning. To check the file, compare its fingerprint with the one in `DeckForge-portable.exe.sha256`:
 
 ```powershell
 Get-FileHash .\DeckForge-portable.exe
 ```
 
-## Limiti noti
-- Solo Windows.
-- Microfono in Discord: seleziona "CABLE Output" come ingresso e disattiva la soppressione rumore (Krisp).
-- "Scrivi testo" non può rimettere negli appunti i file copiati da Esplora file.
-- I comandi OBS richiedono OBS 28 o successivo, con il server WebSocket attivo.
+## Known limits
+- Windows only.
+- Games in exclusive full screen may cover the pop-up deck: use borderless window mode.
+- A game left open in full screen keeps counting time, even if you walk away.
+- Microphone in Discord: choose "CABLE Output" as input and turn off noise suppression (Krisp).
+- "Write text" cannot put back files copied from File Explorer.
+- OBS commands need OBS 28 or later, with the WebSocket server enabled.

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, dialog, shell, clipboard, globalShortcut, nativeImage, screen } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, dialog, shell, clipboard, globalShortcut, nativeImage, screen, powerMonitor } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -14,12 +14,15 @@ const { pack, unpack, uniqueName } = require('./core/bundle');
 const { toAccelerator } = require('./core/accel');
 const { makePaste } = require('./core/paste');
 const { obsRequest } = require('./core/obs');
-const { checkUpdate, RELEASES } = require('./core/update');
+const { checkUpdate, installUpdate, RELEASES } = require('./core/update');
+const { Usage, identify } = require('./core/usage');
 const ps = require('./core/ps');
+const { tr, setLang, pickLang } = require('./renderer/i18n');
 
 const SMOKE = process.argv.includes('--smoke');
+const ICON = path.join(__dirname, 'assets', 'icon.ico');
 
-// --- Portable: tutti i dati accanto all'exe (o al progetto in sviluppo) ---
+// --- Portable: all data next to the exe (or to the project in development) ---
 const baseDir = process.env.PORTABLE_EXECUTABLE_DIR || (app.isPackaged ? path.dirname(process.execPath) : __dirname);
 const DATA = path.join(baseDir, 'DeckForgeData');
 fs.mkdirSync(DATA, { recursive: true });
@@ -28,6 +31,10 @@ ps.dir = path.join(DATA, 'tools');
 
 let win = null; let tray = null; let quitting = false;
 const store = new Store(path.join(DATA, 'config.json'));
+// Interface language: the one chosen in Settings, otherwise that of Windows. Pages read it from their address (renderer/i18n.js)
+let lang = 'en';
+const applyLang = () => setLang(lang = pickLang(store.cfg?.settings.lang || app.getLocale()));
+const loadPage = (w, file, query) => w.loadFile(path.join(__dirname, 'renderer', file), { query: { ...query, lang } });
 const registry = new Registry();
 let loadedPlugins = [];
 
@@ -41,17 +48,17 @@ const resolveMedia = (p) => {
 const emitAll = (ch, data) => BrowserWindow.getAllWindows().forEach((w) => { if (!w.isDestroyed()) w.webContents.send('emit', ch, data); });
 const live = new Live();
 
-// Condizioni per le macro: app in primo piano / in esecuzione, microfono, fascia oraria, carico CPU
+// Conditions for macros: app in the foreground / running, microphone, time range, CPU load
 const isRunning = (name) => new Promise((res) => require('child_process').execFile('tasklist', ['/FI', `IMAGENAME eq ${name.replace(/(\.exe)?$/i, '.exe')}`, '/NH', '/FO', 'CSV'], { windowsHide: true }, (e, out) => res(!e && /\.exe/i.test(out || ''))));
 const cond = (s) => evalCond(s, live.state, isRunning);
 
-// Mini-widget statistiche (finestra piccola sempre in primo piano; posizione e stato in mini.json)
-// In mini.json c'è anche deckFs: lo schermo su cui era aperto lo schermo intero, da riaprire all'avvio
+// Mini stats widget (small always-on-top window; position and state in mini.json)
+// mini.json also holds deckFs: the screen that had the full screen open, to reopen at start
 const MINI_FILE = path.join(DATA, 'mini.json');
 let mini = null; const statsUsers = new Set(); let statsRef = null;
 const miniCfg = () => { try { return JSON.parse(fs.readFileSync(MINI_FILE, 'utf8')); } catch { return {}; } };
-const miniSave = (o) => { try { fs.writeFileSync(MINI_FILE, JSON.stringify({ ...miniCfg(), ...o })); } catch { /* ignora */ } };
-// 'main' = scheda Sistema aperta; statsTab la ricorda mentre la finestra è nascosta
+const miniSave = (o) => { try { fs.writeFileSync(MINI_FILE, JSON.stringify({ ...miniCfg(), ...o })); } catch { /* not important */ } };
+// 'main' = System tab open; statsTab remembers it while the window is hidden
 let statsTab = false;
 const statsAcquire = (k) => { statsUsers.add(k); if (statsRef) { statsRef.setProcs(statsUsers.has('main')); statsRef.start(emitAll); } };
 const statsRelease = (k) => { statsUsers.delete(k); if (statsRef) { statsRef.setProcs(statsUsers.has('main')); if (!statsUsers.size) statsRef.stop(); } };
@@ -60,19 +67,19 @@ function toggleMini(force) {
   if (!want) { if (mini && !mini.isDestroyed()) mini.close(); return false; }
   if (mini && !mini.isDestroyed()) return true;
   let c = miniCfg(); const wa = screen.getPrimaryDisplay().workArea;
-  // posizione salvata su uno schermo che non c'è più: torna a quella iniziale
+  // position saved on a screen that is gone: back to the initial one
   if (!screen.getAllDisplays().some(({ workArea: a }) => c.x + 115 >= a.x && c.x + 115 < a.x + a.width && c.y + 64 >= a.y && c.y + 64 < a.y + a.height)) c = {};
   mini = new BrowserWindow({ width: 230, height: 128, x: c.x ?? wa.x + wa.width - 250, y: c.y ?? wa.y + 20, frame: false, transparent: true, resizable: false, alwaysOnTop: true, skipTaskbar: true, hasShadow: false, show: false, focusable: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true } });
   mini.setAlwaysOnTop(true, 'screen-saver');
-  mini.loadFile(path.join(__dirname, 'renderer', 'mini.html'));
+  loadPage(mini, 'mini.html');
   mini.once('ready-to-show', () => mini.showInactive());
   mini.on('moved', () => { const [x, y] = mini.getPosition(); miniSave({ x, y }); });
   mini.on('closed', () => { statsRelease('mini'); mini = null; if (!quitting) { miniSave({ open: false }); buildTray(); } });
   statsAcquire('mini'); miniSave({ open: true }); buildTray();
   return true;
 }
-// Se il tasto è stato premuto dalla finestra principale, scorciatoie e testo devono arrivare al programma che c'era prima
+// If the key was pressed from the main window, shortcuts and text must reach the program that was there before
 const hotkey = async (combo, times) => {
   if (win && win.isFocused() && !/^\s*(volume|mute|playpause|next|prev|stop|win\b)/i.test(combo)) { win.blur(); await sys.sleep(100); }
   return sys.hotkey(combo, times);
@@ -84,29 +91,30 @@ function loadPlugins() {
   const apiBase = { electron: { shell, clipboard, dialog }, sys };
   loadedPlugins = [
     ...registry.loadDir(path.join(__dirname, 'plugins'), apiBase),
-    ...registry.loadDir(path.join(DATA, 'plugins'), apiBase), // plugin dell'utente
+    ...registry.loadDir(path.join(DATA, 'plugins'), apiBase), // user plugins
   ];
 }
 
-// --- Impostazioni di sistema: avvio con Windows, tray, hotkey globale ---
+// --- System settings: start with Windows, tray, global shortcuts ---
 function applySettings(s) {
   if (process.platform === 'win32' && (app.isPackaged || s.autostart)) {
-    const exe = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+    const exe = EXE || process.execPath;
     const args = [...(app.isPackaged ? [] : [app.getAppPath()]), ...(s.startHidden ? ['--hidden'] : [])];
     app.setLoginItemSettings({ openAtLogin: !!s.autostart, path: exe, args });
   }
 }
-// Scorciatoie globali: mostra/nascondi + quelle dei tasti del profilo attivo. Il tasto lo preme la finestra principale, come un clic
+// Global shortcuts: show/hide, pop-up deck and those of the keys of the active profile. The main window presses the key, like a click
 let hotkeySig = '', refused = [];
 function applyHotkeys() {
   const { settings, profiles, activeProfile } = store.cfg, p = profiles.find((x) => x.id === activeProfile) || profiles[0];
-  const want = [[settings.showHotkey, null], ...Object.entries(p.pages).flatMap(([page, g]) => Object.entries(g.keys).map(([i, k]) => [k.hotkey, { page, i: Number(i) }]))].filter(([c]) => c);
+  const want = [[settings.showHotkey, 'show'], [settings.popupHotkey, 'popup'], ...Object.entries(p.pages).flatMap(([page, g]) => Object.entries(g.keys).map(([i, k]) => [k.hotkey, { page, i: Number(i) }]))].filter(([c]) => c);
   const sig = JSON.stringify(want); if (sig === hotkeySig) return; hotkeySig = sig;
   globalShortcut.unregisterAll();
-  const failed = want.filter(([combo, key]) => { const a = toAccelerator(combo); try { return !a || !globalShortcut.register(a, key ? () => emit('press', key) : toggleWin); } catch { return true; } });
+  const failed = want.filter(([combo, key]) => { const a = toAccelerator(combo); try { return !a || !globalShortcut.register(a, { show: toggleWin, popup: togglePopup }[key] || (() => emit('press', key))); } catch { return true; } });
+  if (popup && popup.isVisible()) popupKeys(true); // unregisterAll removed these too
   const old = refused; refused = failed.map(([c]) => c);
-  const fresh = refused.filter((c) => !old.includes(c)); // una volta per scorciatoia, non a ogni modifica
-  if (fresh.length) emit('toast', { msg: `Scorciatoia globale non disponibile: ${fresh.join(', ')}. È già usata da un altro programma, è doppia, o le manca Ctrl, Alt o Win.`, error: true });
+  const fresh = refused.filter((c) => !old.includes(c)); // once per shortcut, not at every edit
+  if (fresh.length) emit('toast', { msg: tr('Global shortcut not available: {0}. Another program already uses it, it is there twice, or it lacks Ctrl, Alt or Win.', fresh.join(', ')), error: true });
 }
 
 function showWin() { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
@@ -114,17 +122,17 @@ function toggleWin() { win && win.isVisible() && win.isFocused() ? win.hide() : 
 
 function buildTray() {
   if (!tray) {
-    tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray.png')));
+    tray = new Tray(ICON);
     tray.on('click', toggleWin);
   }
   tray.setToolTip('DeckForge');
   const cfg = store.cfg;
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Apri DeckForge', click: showWin },
-    { label: 'Mini statistiche', type: 'checkbox', checked: !!(mini && !mini.isDestroyed()), click: (m) => toggleMini(m.checked) },
-    { label: 'Profili', submenu: cfg.profiles.map((p) => ({ label: p.name, type: 'radio', checked: p.id === cfg.activeProfile, click: () => emit('nav', { type: 'profile', id: p.id }) })) },
+    { label: tr('Open DeckForge'), click: showWin },
+    { label: tr('Mini stats'), type: 'checkbox', checked: !!(mini && !mini.isDestroyed()), click: (m) => toggleMini(m.checked) },
+    { label: tr('Profiles'), submenu: cfg.profiles.map((p) => ({ label: p.name, type: 'radio', checked: p.id === cfg.activeProfile, click: () => emit('nav', { type: 'profile', id: p.id }) })) },
     { type: 'separator' },
-    { label: 'Esci', click: () => { quitting = true; app.quit(); } },
+    { label: tr('Exit'), click: () => { quitting = true; app.quit(); } },
   ]));
 }
 
@@ -132,19 +140,19 @@ function createWindow() {
   const hidden = process.argv.includes('--hidden') || store.cfg.settings.startHidden;
   win = new BrowserWindow({
     width: 1280, height: 780, minWidth: 900, minHeight: 560, show: false, backgroundColor: '#0e0e11', title: 'DeckForge',
-    icon: path.join(__dirname, 'assets', 'icon.png'), autoHideMenuBar: true,
+    icon: ICON, autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false },
   });
   win.removeMenu();
-  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  loadPage(win, 'index.html');
   win.once('ready-to-show', () => { if (!hidden || SMOKE) win.show(); });
-  // Senza "Chiudi nella tray" la X esce davvero: la finestra non resta mai distrutta con l'app viva
+  // Without "Close to tray" the X really quits: the window is never destroyed while the app is alive
   win.on('close', (e) => { if (quitting) return; e.preventDefault(); if (store.cfg.settings.closeToTray) win.hide(); else app.quit(); });
-  // nascosta nella tray o ridotta a icona: la scheda Sistema non la guarda nessuno
+  // hidden in the tray or minimized: nobody is looking at the System tab
   const seen = (on) => { emit('visible', on); if (!on) statsRelease('main'); else if (statsTab) statsAcquire('main'); };
   for (const ev of ['hide', 'minimize']) win.on(ev, () => seen(false));
   for (const ev of ['show', 'restore']) win.on(ev, () => seen(true));
-  win.webContents.on('did-finish-load', () => { hotkeySig = ''; refused = []; applyHotkeys(); }); // qui, così l'avviso arriva a una pagina pronta
+  win.webContents.on('did-finish-load', () => { hotkeySig = ''; refused = []; applyHotkeys(); }); // here, so the warning reaches a page that is ready
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('console-message', ({ level, message }) => { if (SMOKE || level === 'warning' || level === 'error') console.log(`[renderer:${level}]`, message); });
   if (SMOKE) {
@@ -166,7 +174,7 @@ function createWindow() {
   }
 }
 
-// Schermo intero = seconda finestra con i soli tasti: quella principale resta utilizzabile
+// Full screen = second window with the keys only: the main one stays usable
 let deckWin = null;
 function setDeckWindow(on, displayId) {
   if (!on) { if (deckWin) deckWin.close(); return false; }
@@ -174,24 +182,54 @@ function setDeckWindow(on, displayId) {
   const all = screen.getAllDisplays(), cur = screen.getDisplayMatching(win.getBounds()).id;
   const d = all.find((x) => x.id === displayId) || all.find((x) => x.id !== cur) || all[0];
   deckWin = new BrowserWindow({
-    ...d.bounds, backgroundColor: '#0e0e11', title: 'DeckForge Deck', icon: path.join(__dirname, 'assets', 'icon.png'), autoHideMenuBar: true,
-    focusable: false, // un clic sul deck non ruba il focus: scorciatoie e testo arrivano al programma in uso
+    ...d.bounds, backgroundColor: '#0e0e11', title: 'DeckForge Deck', icon: ICON, autoHideMenuBar: true,
+    focusable: false, // a click on the deck does not steal the focus: shortcuts and text reach the program in use
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false },
   });
   deckWin.removeMenu();
   deckWin.setBounds(d.bounds); deckWin.setFullScreen(true);
-  deckWin.loadFile(path.join(__dirname, 'renderer', 'index.html'), { query: { deck: '1' } });
+  loadPage(deckWin, 'index.html', { deck: '1' });
   deckWin.on('closed', () => { deckWin = null; if (!quitting) miniSave({ deckFs: null }); emit('fs', false); });
   miniSave({ deckFs: d.id });
   emit('fs', true);
   return true;
 }
-// Le finestre mostrano solo la nostra interfaccia: un file o un link trascinato sopra non la sostituisce
-// (ricaricare sé stessa resta permesso: serve dopo il ripristino di un backup)
-app.on('web-contents-created', (_e, wc) => wc.on('will-navigate', (e) => { if (e.url !== wc.getURL()) e.preventDefault(); }));
+// Pop-up deck: transparent window as big as the screen of the mouse, kept ready after the first opening (renderer/popup.js)
+let popup = null, popupReady = false;
+// Without focus the keyboard stays with the game: numbers and Esc are read as global shortcuts, only while it is open
+function popupKeys(on) {
+  for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Escape']) {
+    globalShortcut.unregister(k);
+    if (on) globalShortcut.register(k, () => popup.webContents.send('emit', 'popup:key', k));
+  }
+}
+function showPopup() {
+  const at = screen.getCursorScreenPoint(), { bounds: b, workArea: a } = screen.getDisplayNearestPoint(at);
+  popup.setBounds(b); popup.setBounds(b); // moving to a screen with a different zoom, the first time gets the size wrong
+  popup.webContents.send('emit', 'popup:open', { at: { x: at.x - b.x, y: at.y - b.y }, area: { x: a.x - b.x, y: a.y - b.y, width: a.width, height: a.height } });
+  popup.showInactive(); popup.moveTop(); popupKeys(true);
+}
+function togglePopup() {
+  if (popup) { if (popup.isVisible()) popup.webContents.send('emit', 'popup:close'); else if (popupReady) showPopup(); return; }
+  popup = new BrowserWindow({ show: false, frame: false, transparent: true, resizable: false, hasShadow: false, skipTaskbar: true, focusable: false, title: 'DeckForge pop-up',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false } });
+  popup.setAlwaysOnTop(true, 'screen-saver');
+  loadPage(popup, 'index.html', { deck: 'popup' });
+  popup.webContents.on('render-process-gone', () => popup.destroy()); // invisible and stuck, it would cover the screen
+  popup.on('closed', () => { popup = null; popupReady = false; if (!quitting) popupKeys(false); });
+}
+// Windows show only our interface: a file or link dropped on them does not replace it
+app.on('web-contents-created', (_e, wc) => wc.on('will-navigate', (e) => e.preventDefault()));
 
-// ogni finestra ha la sua copia della configurazione: chi salva aggiorna le altre
+// every window has its own copy of the configuration: whoever saves updates the others
 const syncCfg = (from) => BrowserWindow.getAllWindows().forEach((w) => { if (!w.isDestroyed() && w.webContents !== from) w.webContents.send('emit', 'cfg', store.cfg); });
+
+// After a change of language or of the whole configuration every window starts again from scratch
+function reloadWindows() {
+  if (popup) popup.destroy(); // it opens as soon as it is loaded: the next time it is needed
+  applyLang(); applySettings(store.cfg.settings); applyHotkeys(); buildTray();
+  for (const w of BrowserWindow.getAllWindows()) { const u = new URL(w.webContents.getURL()); u.searchParams.set('lang', lang); w.loadURL(u.href); }
+}
 
 function importFile(src, sub) {
   const dir = path.join(DATA, sub);
@@ -203,13 +241,45 @@ function importFile(src, sub) {
 }
 
 
-// --- yt-dlp: audio da YouTube nella libreria suoni ---
+// --- App time: every 5 seconds it notes the app in the foreground ---
+const usage = new Usage(path.join(DATA, 'usage.json'));
+let usageAt = 0;
+function usageTick() {
+  const now = Date.now(), sec = Math.round((now - usageAt) / 1000), { app: fg, full } = live.state; usageAt = now;
+  if (!store.cfg.settings.usage || !fg || sec > 30) return; // high sec: the PC was asleep
+  const idle = powerMonitor.getSystemIdleState(300);
+  // with a controller or a movie Windows thinks nobody is there: full screen counts anyway
+  if (idle === 'locked' || (idle === 'idle' && !full)) return;
+  const a = usage.tick(identify(fg), sec); if (!a || a.icon !== undefined || !fg.path) return;
+  a.icon = ''; iconFromFile(fg.path).then((icon) => { a.icon = icon || ''; usage.dirty = true; }).catch(() => {});
+}
+const usageSave = () => { try { usage.save(); } catch { /* file busy: tries again at the next round */ } };
+function usageStart() {
+  usageAt = Date.now(); setInterval(usageTick, 5000); setInterval(usageSave, 60000);
+  powerMonitor.on('suspend', usageSave); app.on('before-quit', usageSave);
+}
+
+// --- New versions: the portable exe updates itself, a development copy only tells ---
+const EXE = process.env.PORTABLE_EXECUTABLE_FILE;
+let update = null, updating = false; // { version, ready, error }
+async function lookForUpdate() {
+  if (!store.cfg.settings.updates || updating || (update && update.ready) || live.state.full) return; // full screen: no downloads during a game
+  updating = true;
+  try {
+    const u = await checkUpdate(app.getVersion()); if (!u || (update && update.version === u.version)) return;
+    let ready = false, error;
+    if (EXE && u.url) try { await installUpdate(u, EXE, sys.download); ready = true; } catch (e) { error = e.message; }
+    update = { version: u.version, ready, error }; emit('update', update);
+  } finally { updating = false; }
+}
+
+// --- yt-dlp: audio from YouTube into the sound library ---
 const YT = path.join(DATA, 'tools', 'yt-dlp.exe');
 const YT_URL = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe';
 const hasFfmpeg = () => new Promise((res) => require('child_process').execFile('where', ['ffmpeg'], { windowsHide: true }, (e) => res(!e)));
 async function ytImport(url) {
-  if (!/^https?:\/\//i.test(url)) throw new Error('link non valido');
-  if (!fs.existsSync(YT)) throw new Error('yt-dlp non installato');
+  if (!/^https?:\/\//i.test(url)) throw new Error(tr('Invalid link'));
+  if (!fs.existsSync(YT)) throw new Error(tr('yt-dlp is not installed'));
   const dir = path.join(DATA, 'sounds'); fs.mkdirSync(dir, { recursive: true });
   const before = new Set(fs.readdirSync(dir));
   const fmt = (await hasFfmpeg()) ? ['-x', '--audio-format', 'mp3', '-f', 'bestaudio/best'] : ['-f', 'bestaudio[ext=m4a]/bestaudio'];
@@ -221,19 +291,19 @@ async function ytImport(url) {
     c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; });
     c.on('error', reject);
     c.on('close', (code) => {
-      if (code !== 0) return reject(new Error((err.trim().split('\n').pop() || 'errore sconosciuto').replace(/^ERROR:\s*/, '')));
+      if (code !== 0) return reject(new Error((err.trim().split('\n').pop() || tr('unknown error')).replace(/^ERROR:\s*/, '')));
       let file = out.trim().split(/\r?\n/).map((l) => l.trim()).filter(Boolean).pop();
       if (!file || !fs.existsSync(file)) {
         const added = fs.readdirSync(dir).filter((f) => !before.has(f) && !f.endsWith('.part'));
         file = added.length ? path.join(dir, added[0]) : null;
       }
-      if (!file) return reject(new Error('file audio non trovato'));
+      if (!file) return reject(new Error(tr('audio file not found')));
       resolve('sounds/' + path.basename(file));
     });
   });
 }
 
-// --- Icone originali dei programmi ---
+// --- Original icons of the programs ---
 const KNOWN = {
   '{6D809377-6AF0-444B-8957-A3773F02200E}': process.env.ProgramW6432 || 'C:\\Program Files',
   '{7C5A40EF-A0FB-4BFC-874A-C0F2E0B9FA8E}': process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)',
@@ -258,7 +328,7 @@ async function iconFromFile(file) {
   const out = path.join(DATA, rel);
   if (fs.existsSync(out)) return rel;
   let img = null;
-  try { img = await nativeImage.createThumbnailFromPath(f, { width: 128, height: 128 }); } catch { /* usa getFileIcon */ }
+  try { img = await nativeImage.createThumbnailFromPath(f, { width: 128, height: 128 }); } catch { /* use getFileIcon */ }
   if (!img || img.isEmpty()) { try { img = await app.getFileIcon(f, { size: 'large' }); } catch { img = null; } }
   if (!img || img.isEmpty()) return null;
   fs.mkdirSync(path.dirname(out), { recursive: true });
@@ -291,7 +361,7 @@ async function iconForApp({ id, name }) {
     try {
       const l = shell.readShortcutLink(lnk);
       for (const c of [l.icon, l.target]) { r = await iconFromFile(c); if (r) return r; }
-    } catch { /* lnk non leggibile */ }
+    } catch { /* unreadable lnk */ }
     r = await iconFromFile(lnk); if (r) return r;
   }
   if (id.includes('!')) {
@@ -306,15 +376,25 @@ async function iconForApp({ id, name }) {
 
 function setupIpc() {
   ipcMain.handle('init', () => ({
-    config: store.cfg, deckOpen: !!deckWin, actions: registry.describe(), dataDir: DATA, plugins: loadedPlugins, pluginErrors: registry.errors,
-    info: { version: app.getVersion(), portable: !!process.env.PORTABLE_EXECUTABLE_DIR, exe: process.env.PORTABLE_EXECUTABLE_FILE || process.execPath },
+    config: store.cfg, deckOpen: !!deckWin, update, actions: registry.describe(), dataDir: DATA, plugins: loadedPlugins, pluginErrors: registry.errors,
+    info: { version: app.getVersion(), portable: !!process.env.PORTABLE_EXECUTABLE_DIR, exe: EXE || process.execPath },
   }));
   const changed = (e) => { applyHotkeys(); buildTray(); syncCfg(e.sender); };
   ipcMain.handle('cfg:save', (e, cfg) => { store.save(cfg); changed(e); });
-  ipcMain.handle('cfg:reset', (e) => { store.backup(true); store.save(require('./core/store').defaultConfig()); applySettings(store.cfg.settings); changed(e); });
+  ipcMain.handle('cfg:reset', () => { store.backup(true); setLang(pickLang(app.getLocale())); store.save(require('./core/store').defaultConfig()); reloadWindows(); });
+  ipcMain.handle('lang:apply', reloadWindows);
   ipcMain.handle('settings:apply', (_e, s) => applySettings(s));
-  // navigazione e avvisi vanno alla finestra che ha premuto il tasto; l'audio resta sulla principale
-  ipcMain.handle('key:run', (e, key) => runKey(key, registry, { ...ctx, emit: (ch, data) => ((ch === 'nav' || ch === 'toast') && !e.sender.isDestroyed() ? e.sender.send('emit', ch, data) : emit(ch, data)) }));
+  // navigation and messages go to the window that pressed the key; audio stays on the main one
+  ipcMain.handle('key:run', async (e, key) => {
+    const fromPopup = !!popup && e.sender === popup.webContents;
+    if (fromPopup) popupKeys(false); // a key that presses "1" or Esc must reach the program, not us
+    await runKey(key, registry, { ...ctx, emit: (ch, data) => {
+      if (ch === 'toast' && fromPopup) tray.displayBalloon({ iconType: data.error ? 'error' : 'info', title: 'DeckForge', content: data.msg }); // the pop-up is already closed
+      else if ((ch === 'nav' || ch === 'toast') && !e.sender.isDestroyed()) e.sender.send('emit', ch, data);
+      else emit(ch, data);
+    } });
+    if (fromPopup && popup && popup.isVisible()) popupKeys(true);
+  });
   ctx.cond = cond;
   ipcMain.handle('dialog:pick', async (_e, o = {}) => {
     const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: o.filters });
@@ -324,18 +404,18 @@ function setupIpc() {
   ipcMain.handle('file:import', (_e, src, sub) => importFile(src, sub));
   ipcMain.handle('data:open', () => shell.openPath(DATA));
   ipcMain.handle('profile:export', async (_e, p) => {
-    const r = await dialog.showSaveDialog(win, { defaultPath: `${p.name}.deckprofile.json`, filters: [{ name: 'Profilo', extensions: ['json'] }] });
+    const r = await dialog.showSaveDialog(win, { defaultPath: `${p.name}.deckprofile.json`, filters: [{ name: tr('Profile'), extensions: ['json'] }] });
     if (!r.canceled) fs.writeFileSync(r.filePath, JSON.stringify(pack(p, DATA), null, 2));
     return !r.canceled;
   });
   ipcMain.handle('profile:import', async () => {
-    const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Profilo', extensions: ['json'] }] });
+    const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: tr('Profile'), extensions: ['json'] }] });
     if (r.canceled) return null;
     const data = JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8').replace(/^\uFEFF/, '')), { profiles, risky } = readImport(data);
     if (risky.length) {
-      const list = risky.slice(0, 15).map((x) => x.replace(/\s+/g, ' ')).map((x) => (x.length > 200 ? x.slice(0, 200) + '… (continua)' : x)).join('\n') + (risky.length > 15 ? `\n… e altre ${risky.length - 15}` : '');
-      const c = await dialog.showMessageBox(win, { type: 'warning', buttons: ['Annulla', 'Importa'], defaultId: 0, cancelId: 0,
-        message: 'Questo profilo apre programmi o siti, esegue comandi o preme tasti al posto tuo. Importalo solo se ti fidi di chi te lo ha dato.', detail: list });
+      const list = risky.slice(0, 15).map((x) => x.replace(/\s+/g, ' ')).map((x) => (x.length > 200 ? tr('{0}… (continues)', x.slice(0, 200)) : x)).join('\n') + (risky.length > 15 ? '\n' + tr('… and {0} more', risky.length - 15) : '');
+      const c = await dialog.showMessageBox(win, { type: 'warning', buttons: [tr('Cancel'), tr('Import')], defaultId: 0, cancelId: 0,
+        message: tr('This profile opens programs or sites, runs commands or presses keys for you. Import it only if you trust the person who gave it to you.'), detail: list });
       if (c.response !== 1) return null;
     }
     return unpack(profiles, data.files, DATA);
@@ -343,40 +423,48 @@ function setupIpc() {
   ipcMain.handle('yt:status', async () => ({ installed: fs.existsSync(YT), ffmpeg: await hasFfmpeg(),
     version: fs.existsSync(YT) ? await new Promise((res) => require('child_process').execFile(YT, ['--version'], { windowsHide: true, timeout: 15000 }, (e, o) => res(e ? '' : String(o).trim()))) : '' }));
   ipcMain.handle('yt:install', async () => {
-    await sys.download(YT_URL, YT, (g, tot) => { if (tot && Math.floor((g / tot) * 10) !== Math.floor(((g - 65536) / tot) * 10)) emit('yt:progress', `Download yt-dlp ${Math.round((g / tot) * 100)}%`); });
+    await sys.download(YT_URL, YT, (g, tot) => { if (tot && Math.floor((g / tot) * 10) !== Math.floor(((g - 65536) / tot) * 10)) emit('yt:progress', tr('Downloading yt-dlp {0}%', Math.round((g / tot) * 100))); });
     return true;
   });
   ipcMain.handle('yt:import', (_e, url) => ytImport(url));
   ipcMain.handle('icon:file', (_e, p) => iconFromFile(p));
   ipcMain.handle('icon:app', (_e, a) => iconForApp(a || {}));
   const stats = statsRef = new Stats();
-  // shortcut: i widget GPU/rete tengono le statistiche accese fino alla chiusura; rilasciarle se pesano sul PC
+  // shortcut: GPU/network widgets keep the stats running until the app closes; release them if they weigh on the PC
   ipcMain.handle('stats:start', (_e, who) => { if (who !== 'widget') statsTab = true; statsAcquire(who === 'widget' ? 'widget' : 'main'); return true; });
   ipcMain.handle('stats:stop', () => { statsTab = false; statsRelease('main'); return true; });
   ipcMain.handle('mini:toggle', (_e, on) => toggleMini(on));
   ipcMain.handle('mini:close', () => toggleMini(false));
   ipcMain.handle('mini:state', () => !!(mini && !mini.isDestroyed()));
   app.on('before-quit', () => { stats.stop(); live.stop(); });
-  // Profilo automatico: cambia quando va in primo piano un'app associata a un profilo
+  // Automatic profile: changes when an app linked to a profile comes to the foreground
   let auto = null;
   live.onChange((st) => {
-    if (!st.fg || st.fg !== live.lastApp) return; // DeckForge stesso: chi lo sta usando non vuole che il profilo cambi
+    if (!st.fg || st.fg !== live.lastApp) return; // DeckForge itself: who is using it does not want the profile to change
     const r = autoProfile(store.cfg.profiles, store.cfg.activeProfile, st.fg, auto); auto = r.auto;
     if (r.go) emit('nav', { type: 'profile', id: r.go });
   });
   ipcMain.handle('backup:list', () => store.listBackups());
-  ipcMain.handle('backup:restore', (e, name) => { store.restore(name); applySettings(store.cfg.settings); changed(e); return true; });
+  ipcMain.handle('backup:restore', (_e, name) => { store.restore(name); reloadWindows(); });
   ipcMain.handle('yt:update', () => new Promise((res) => require('child_process').execFile(YT, ['-U'], { windowsHide: true, timeout: 120000 }, (e, out, err) => res({ ok: !e, text: String(out || err || (e && e.message) || '').trim().split(/\r?\n/).pop() }))));
+  ipcMain.handle('usage:report', (_e, range) => usage.report(range));
+  ipcMain.handle('usage:edit', (_e, id, patch) => usage.edit(id, patch));
+  ipcMain.handle('usage:clear', async () => { if (fs.existsSync(usage.file)) await shell.trashItem(usage.file); usage.clear(); });
   const spotify = new Spotify(DATA);
   ipcMain.handle('spotify:start', () => { spotify.start(emitAll); return true; });
   ipcMain.handle('spotify:cmd', (_e, c) => { spotify.cmd(c); return true; });
   ipcMain.handle('obs:test', async () => (await obs('GetVersion')).obsVersion);
   ipcMain.handle('update:open', () => shell.openExternal(RELEASES));
+  ipcMain.handle('app:restart', () => { app.relaunch({ execPath: EXE, args: [] }); app.quit(); });
   ipcMain.handle('win:displays', () => {
     const cur = screen.getDisplayMatching(win.getBounds()).id;
-    return screen.getAllDisplays().map((d, i) => ({ id: d.id, label: `Schermo ${i + 1} (${d.bounds.width}×${d.bounds.height})`, current: d.id === cur }));
+    return screen.getAllDisplays().map((d, i) => ({ id: d.id, label: tr('Screen {0} ({1}×{2})', i + 1, d.bounds.width, d.bounds.height), current: d.id === cur }));
   });
   for (const ev of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(ev, () => emit('displays'));
+  ipcMain.handle('popup', (_e, what) => {
+    if (!popup) return;
+    if (what === 'ready') { popupReady = true; showPopup(); } else { popup.hide(); popupKeys(false); }
+  });
   ipcMain.handle('win:fullscreen', (_e, on, displayId) => setDeckWindow(on, displayId));
   let appsCache = null;
   ipcMain.handle('apps:list', (_e, refresh) => new Promise((resolve) => {
@@ -407,21 +495,22 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
   app.on('will-quit', () => { globalShortcut.unregisterAll(); ps.dispose(); });
   app.on('window-all-closed', () => { if (quitting) app.quit(); });
   app.whenReady().then(() => {
-    store.load();
+    applyLang(); store.load(); applyLang(); // twice: the initial configuration is written in the language of Windows
     loadPlugins();
     setupIpc();
-    if (!SMOKE) applySettings(store.cfg.settings); // una prova non deve toccare l'avvio con Windows
+    if (!SMOKE) applySettings(store.cfg.settings); // a test must not touch the start with Windows
     buildTray();
     createWindow();
-    // riapre lo schermo intero solo se quello schermo c'è ancora: non deve coprire l'unico monitor rimasto
+    // reopens the full screen only if that screen is still there: it must not cover the only monitor left
     const fsOn = miniCfg().deckFs;
     if (!SMOKE && store.cfg.settings.restoreFs && screen.getAllDisplays().some((d) => d.id === fsOn)) setDeckWindow(true, fsOn);
     live.start(emitAll);
-    sys.keyboard(); // il primo tasto non deve aspettare l'avvio dell'aiutante
+    sys.keyboard(); // the first key must not wait for the helper to start
     if (SMOKE) return;
+    usageStart();
     if (miniCfg().open) toggleMini(true);
-    if (store.notice) dialog.showMessageBox({ type: 'warning', title: 'DeckForge', message: 'Configurazione recuperata', detail: store.notice });
-    const look = async () => { const v = store.cfg.settings.updates && await checkUpdate(app.getVersion()); if (v) emit('update', v); };
-    setTimeout(look, 5000); setInterval(look, 24 * 3600 * 1000);
-  }).catch((e) => { dialog.showErrorBox('DeckForge non riesce ad avviarsi', e.message); app.exit(1); });
+    if (store.notice) dialog.showMessageBox({ type: 'warning', title: 'DeckForge', message: tr('Configuration recovered'), detail: store.notice });
+    if (EXE) setTimeout(() => fs.rm(EXE + '.old', { force: true }, () => {}), 15000); // the version replaced by the last update
+    setTimeout(lookForUpdate, 5000); setInterval(lookForUpdate, 3 * 3600 * 1000);
+  }).catch((e) => { dialog.showErrorBox(tr('DeckForge cannot start'), e.message); app.exit(1); });
 }

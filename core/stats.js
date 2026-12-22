@@ -1,8 +1,8 @@
-// Raccolta statistiche del PC (Windows) senza dipendenze native.
-// - CPU / RAM / uptime: modulo os (ogni secondo)
-// - GPU, disco, rete, zone termiche: PowerShell persistente su classi WMI "Win32_PerfFormattedData_*" (nomi indipendenti dalla lingua)
-// - NVIDIA: nvidia-smi se presente (temperatura, potenza, VRAM precise)
-// - Temperature reali CPU/GPU: se LibreHardwareMonitor è in esecuzione con il server web (porta 8085) vengono usate quelle
+// Collects the PC stats (Windows) without native dependencies.
+// - CPU / RAM / uptime: os module (every second)
+// - GPU, disk, network, thermal zones: persistent PowerShell on the WMI classes "Win32_PerfFormattedData_*" (names do not depend on the language)
+// - NVIDIA: nvidia-smi if present (precise temperature, power, VRAM)
+// - Real CPU/GPU temperatures: used if LibreHardwareMonitor is running with its web server (port 8085)
 const os = require('os');
 const path = require('path');
 const http = require('http');
@@ -27,7 +27,7 @@ while (-not $q.IsCompleted) {
   $o.gpu = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine | Where-Object { $_.UtilizationPercentage -gt 0 } | ForEach-Object { @{ n = $_.Name; u = $_.UtilizationPercentage } })
   $o.gmem = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory | ForEach-Object { @{ n = $_.Name; d = $_.DedicatedUsage } })
   $o.temps = @(Get-CimInstance Win32_PerfFormattedData_Counters_ThermalZoneInformation | ForEach-Object { @{ n = $_.Name; c = [math]::Round($_.HighPrecisionTemperature / 10 - 273.15, 1) } })
-  # frequenza reale (turbo compreso); rileggere Win32_Processor intero costa un secondo e dà sempre quella di base
+  # real clock speed (turbo included); reading the whole Win32_Processor again takes a second and always gives the base one
   $cp = Get-CimInstance Win32_PerfFormattedData_Counters_ProcessorInformation -Filter "Name='_Total'"
   $o.cpu = @{ name = $ci.Name; clock = $(if ($cp.PercentProcessorPerformance) { [math]::Round($ci.MaxClockSpeed * $cp.PercentProcessorPerformance / 100) } else { $ci.CurrentClockSpeed }); max = $ci.MaxClockSpeed; cores = $ci.NumberOfCores; threads = $ci.NumberOfLogicalProcessors }
   if ($wantProcs -and $n % 2 -eq 0) {
@@ -57,7 +57,7 @@ class Stats {
   start(emit) {
     if (this.timer) return;
     this.emit = emit; this.prev = os.cpus(); this.tickN = 0;
-    ps.open('stats', () => `$wantProcs = $${this.procs}\n${PS_SCRIPT}`, (line) => { try { Object.assign(this.data, JSON.parse(line)); } catch { /* riga incompleta */ } }, () => { this.data = {}; });
+    ps.open('stats', () => `$wantProcs = $${this.procs}\n${PS_SCRIPT}`, (line) => { try { Object.assign(this.data, JSON.parse(line)); } catch { /* incomplete line */ } }, () => { this.data = {}; });
     this.timer = setInterval(() => this.tick(), 1000);
     this.tick();
   }
@@ -66,7 +66,7 @@ class Stats {
     clearInterval(this.timer); this.timer = null; ps.close('stats');
   }
 
-  // l'elenco dei processi è la parte più pesante: si chiede solo con la scheda Sistema aperta
+  // the process list is the heaviest part: it is requested only with the System tab open
   setProcs(on) {
     this.procs = on;
     if (!on) delete this.data.procs;
@@ -81,7 +81,7 @@ class Stats {
       if (!list.length) { this.nvBin = false; this.nvBusy = false; return; }
       execFile(this.nvBin || list[0], args, { windowsHide: true, timeout: 2500 }, (e, out) => {
         if (e) {
-          if (this.nvBin) { this.nvBusy = false; return; } // già trovato: un singolo timeout non lo spegne per sempre
+          if (this.nvBin) { this.nvBusy = false; return; } // already found: a single timeout does not turn it off for good
           return tryBin(list.slice(1));
         }
         this.nvBin = this.nvBin || list[0];

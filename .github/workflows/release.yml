@@ -1,4 +1,4 @@
-# Un tag "v1.2.3" compila l'exe e pubblica la release con il suo SHA-256. Le note vengono da RELEASE_NOTES.md.
+# A "v1.2.3" tag builds the exe and publishes the release with its SHA-256. The notes come from RELEASE_NOTES.md.
 name: release
 on:
   push:
@@ -17,15 +17,15 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 26, cache: npm }
-      - name: Il tag deve essere uguale alla versione di package.json
+      - name: The tag must match the version in package.json
         run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
       - run: npm ci
       - run: python tools/check.py
       - run: python tools/build.py
-      - name: Impronta SHA-256
+      - name: SHA-256 fingerprint
         working-directory: dist
         run: sha256sum DeckForge-portable.exe | tee DeckForge-portable.exe.sha256
-      - name: Pubblica
+      - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" --title "DeckForge ${GITHUB_REF_NAME#v}" --notes-file RELEASE_NOTES.md dist/DeckForge-portable.exe dist/DeckForge-portable.exe.sha256

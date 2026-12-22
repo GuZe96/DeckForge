@@ -1,5 +1,5 @@
 'use strict';
-// Set di icone monocolore (stile linea, 24x24, colore = currentColor). Aggiungine altre qui.
+// Single-color icon set (line style, 24x24, color = currentColor). Add more here.
 const P = (d) => `<path d="${d}"/>`;
 const C = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}"/>`;
 const R = (x, y, w, h, r = 0) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}"/>`;
@@ -79,7 +79,7 @@ const ICONS = {
   ram: R(2, 8, 20, 9, 1) + P('M6 17v3M10 17v3M14 17v3M18 17v3M6 12v1M10 12v1M14 12v1M18 12v1'),
 };
 
-// Elemento SVG monocolore
+// Single-color SVG element
 function I(name, size = 18) {
   const s = document.createElement('span');
   s.className = 'svgi';

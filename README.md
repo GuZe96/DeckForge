@@ -1,14 +1,73 @@
-# DeckForge
+# <img src="assets/icon.svg" width="40" align="top" alt=""> DeckForge
 
-Software in stile Stream Deck: portable, a schede, espandibile con plugin.
+A Stream Deck without the hardware: a free, portable control deck for Windows, built for people who play, talk on Discord and stream.
 
-- Avvio sviluppo: `npm start` — verifica: `python tools/check.py` — exe portable: `python tools/build.py` (→ `dist/DeckForge-portable.exe`)
-- Dati (profili, suoni, icone, plugin utente) in `DeckForgeData/` accanto all'exe.
-- Schede (barra a sinistra): Deck, Suoni, Profili, Plugin, Impostazioni (avvio con Windows, avvio ridotto, tray, hotkey).
-- Nuova funzione: `python tools/new_plugin.py nome --user` → `DeckForgeData/plugins/nome/index.js` (si carica al riavvio).
-  Dentro `execute(s, ctx)`: `ctx.sys.hotkey`, `ctx.paste(testo)`, `ctx.obs(richiesta, dati)`, `ctx.live.appVolume(programma, op, valore)`. Gli errori di caricamento si leggono nella scheda Plugin.
-  Nuova scheda: `window.DeckTabs.register({id, icon, title, render(container)})` in `renderer/app.js`.
-- Azioni standard generate da `tools/scaffold.py` (tabella `PLUGINS`).
-- Gli aiutanti PowerShell (tastiera, audio, statistiche, Spotify) condividono un solo processo: `core/ps.js`.
-- Nuova versione: aggiorna `version` in `package.json` e `RELEASE_NOTES.md`, poi pubblica un tag `v` + versione. GitHub Actions prova, compila e pubblica l'exe con il suo SHA-256.
-- Licenza ISC: vedi `LICENSE`.
+[**Download the latest version**](https://github.com/GuZe96/DeckForge/releases/latest) · one exe, nothing to install · English and Italian
+
+![The deck in Edit mode](docs/deck.png)
+
+## What it does
+
+- **Keys with pages, folders and profiles.** Each key runs one action or a whole sequence. A profile can turn on by itself when its program comes to the foreground.
+- **Pop-up deck.** A shortcut opens the keys next to the mouse, on top of the game. Press one with a click or with the numbers 1-9 and it disappears. It never takes the focus away from the game.
+- **App time.** How long you use each program and game: by hour, day and month, sessions, comparison with the previous period. The data never leaves your PC.
+- **Soundboard.** Sounds go to your headphones and to Discord together with your voice (needs a virtual audio cable such as VB-CABLE). Files, direct links or audio imported from YouTube.
+- **OBS Studio.** Scenes, recording, stream, replay, virtual camera, mute of a source.
+- **Discord and audio.** Microphone mute, Discord shortcuts, volume of a single program.
+- **Live widgets.** Clock, CPU, GPU, RAM, network, temperatures, Spotify; full-screen deck on a second monitor; small always-on-top stats window.
+- **Global shortcuts** for every key, 16 themes, automatic backups, export with sounds and icons.
+- **Updates itself** from this page, after checking the SHA-256 fingerprint. It can be turned off in Settings.
+
+| Pop-up deck | App time (sample data) |
+| --- | --- |
+| ![Pop-up deck](docs/popup.png) | ![App time](docs/app-time.png) |
+
+## Install
+
+1. Download `DeckForge-portable.exe` from the [latest release](https://github.com/GuZe96/DeckForge/releases/latest) and put it in a folder of your own.
+2. Start it. Profiles, sounds and settings are saved in `DeckForgeData/`, next to the exe.
+
+The exe is not signed, so Windows SmartScreen may show a warning. To check the file, compare its fingerprint with the one in `DeckForge-portable.exe.sha256`:
+
+```powershell
+Get-FileHash .\DeckForge-portable.exe
+```
+
+To use the pop-up deck, choose its shortcut in Settings → General. A mouse button that sends F13 works well. Games in exclusive full screen may cover it: use borderless window mode.
+
+## Write a plugin
+
+`python tools/new_plugin.py my-plugin --user` creates `DeckForgeData/plugins/my-plugin/index.js`, loaded at the next start. No rebuild needed.
+
+```js
+module.exports = (api) => {
+  api.registerAction({
+    id: 'my-plugin', name: 'My action', category: 'Other', icon: '🧩',
+    fields: [{ key: 'text', label: 'Text', type: 'text' }],
+    async execute(s, ctx) { await ctx.paste(s.text); },
+  });
+};
+```
+
+Inside `execute(s, ctx)`: `ctx.sys.hotkey(keys)`, `ctx.paste(text)`, `ctx.obs(request, data)`, `ctx.live.appVolume(program, op, value)`, `ctx.emit('toast', { msg })`. Loading errors are shown in the Plugins tab. Plugins run with the same rights as the app: install only the ones you trust.
+
+## Development
+
+Needs Node.js and Python 3 on Windows.
+
+| Command | What it does |
+| --- | --- |
+| `npm start` | starts the app |
+| `python tools/check.py` | unit tests and a smoke start |
+| `python tools/build.py` | builds `dist/DeckForge-portable.exe` |
+| `python tools/scaffold.py` | regenerates `plugins/` from the `PLUGINS` table |
+| `npx electron tools/icon.js` | redraws `assets/icon.ico` from the SVG files |
+
+- Interface texts are written in English inside `tr('…')`; the Italian ones are in `renderer/it.js`. A test fails if one is missing.
+- Keyboard, audio, stats and Spotify helpers share a single PowerShell process: `core/ps.js`.
+- New tab: `window.DeckTabs.register({ id, icon, title, render(container) })` in `renderer/app.js`.
+- New version: update `version` in `package.json` and `RELEASE_NOTES.md`, then push a `v` + version tag. GitHub Actions tests, builds and publishes the exe with its SHA-256, and the apps in use update themselves.
+
+## License
+
+ISC, see [LICENSE](LICENSE).
