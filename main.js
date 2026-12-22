@@ -14,7 +14,7 @@ const { pack, unpack, uniqueName } = require('./core/bundle');
 const { toAccelerator } = require('./core/accel');
 const { makePaste } = require('./core/paste');
 const { obsRequest } = require('./core/obs');
-const { checkUpdate, downloadUpdate, pendingUpdate, swapScript, RELEASES } = require('./core/update');
+const { checkUpdate, downloadUpdate, pendingUpdate, swapScript, cleanLeftovers, RELEASES } = require('./core/update');
 const { Usage, identify } = require('./core/usage');
 const { Rules } = require('./core/rules');
 const ps = require('./core/ps');
@@ -544,7 +544,7 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
     usageStart(); rulesStart();
     if (miniCfg().open) toggleMini(true);
     if (store.notice) dialog.showMessageBox({ type: 'warning', title: 'DeckForge', message: tr('Configuration recovered'), detail: store.notice });
-    if (EXE) setTimeout(() => fs.rm(EXE + '.old', { force: true }, () => {}), 15000); // the version replaced by the last update
+    if (EXE) setTimeout(() => { fs.rm(EXE + '.old', { force: true }, () => {}); cleanLeftovers().catch(() => {}); }, 15000); // .old = the version replaced by the last update
     setTimeout(lookForUpdate, 5000); setInterval(lookForUpdate, 3 * 3600 * 1000);
   }).catch((e) => { dialog.showErrorBox(tr('DeckForge cannot start'), e.message); app.exit(1); });
 }

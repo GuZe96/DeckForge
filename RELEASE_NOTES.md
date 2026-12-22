@@ -1,10 +1,9 @@
-# DeckForge 1.3.2
+# DeckForge 1.3.3
 
 *Testo in italiano più in basso.*
 
 ## What changes
-- New icon: four keys that form a D, without glows or reflections.
-- Menus: the app now draws their lists itself, so the selected row follows the theme too. It was light blue in every theme.
+- Less disk space: at every start, the app deletes the temporary files left behind when it was not closed normally, for example by shutting down the PC. They took up to 460 MB each time.
 
 What is new in 1.3.0, automatic rules above all, is described in [its notes](https://github.com/GuZe96/DeckForge/releases/tag/v1.3.0).
 
@@ -29,11 +28,10 @@ Get-FileHash .\DeckForge-portable.exe
 
 ---
 
-# DeckForge 1.3.2 (italiano)
+# DeckForge 1.3.3 (italiano)
 
 ## Cosa cambia
-- Nuova icona: quattro tasti che formano una D, senza bagliori né riflessi.
-- Menu a tendina: ora l'elenco lo disegna l'app, quindi anche la riga selezionata segue il tema. Prima era azzurra in tutti i temi.
+- Meno spazio occupato: a ogni avvio l'app elimina i file temporanei rimasti quando non è stata chiusa normalmente, per esempio spegnendo il PC. Occupavano fino a 460 MB ogni volta.
 
 Le novità della 1.3.0, prima di tutto le regole automatiche, sono nelle [sue note](https://github.com/GuZe96/DeckForge/releases/tag/v1.3.0).
 

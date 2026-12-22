@@ -2,6 +2,7 @@
 // The exe in use cannot be replaced nor renamed: its launcher keeps it locked until the app is closed. So the new one waits
 // next to it as "<exe>.1.3.0.new" (there = already checked) and a small script swaps them as soon as the app quits.
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { createHash } = require('crypto');
 const { tr } = require('../renderer/i18n');
@@ -55,5 +56,18 @@ for ($i = 0; $i -lt 120 -and [IO.File]::Exists($n); $i++) {
   try { [IO.File]::Replace($n, $e, $o) } catch { if (-not [IO.File]::Exists($e) -and [IO.File]::Exists($o)) { [IO.File]::Move($o, $e) }; Start-Sleep -Milliseconds 500 }
 }` + (args ? `\n[void][Diagnostics.Process]::Start($e, ${q(args.join(' '))})` : '');
 }
+// If the app does not quit normally (Windows shut down), its launcher leaves in the temporary folder what it unpacked: up to 460 MB each time.
+// A folder changed in the last hour may belong to a copy that is starting; an exe in use cannot be opened for writing
+async function cleanLeftovers(temp = os.tmpdir()) {
+  const disk = (process.versions.electron ? require('original-fs') : fs).promises; // Electron's own fs takes app.asar for a folder and cannot delete it
+  for (const f of await disk.readdir(temp)) {
+    const dir = path.join(temp, f), exe = /^ns\w+\.tmp$/i.test(f) ? '7z-out/DeckForge.exe' : /^[0-9a-z]{27}$/i.test(f) && 'DeckForge.exe'; if (!exe) continue;
+    try {
+      if (Date.now() - (await disk.stat(dir)).mtimeMs < 3600000) continue;
+      await (await disk.open(path.join(dir, exe), 'r+')).close();
+      await disk.rm(dir, { recursive: true, force: true });
+    } catch { /* not ours, or in use */ }
+  }
+}
 
-module.exports = { newer, checkUpdate, downloadUpdate, pendingUpdate, swapScript, RELEASES };
+module.exports = { newer, checkUpdate, downloadUpdate, pendingUpdate, swapScript, cleanLeftovers, RELEASES };

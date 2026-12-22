@@ -333,6 +333,16 @@ test('update: waits until the exe is free, then swaps it; a damaged or cut downl
   assert.strictEqual(fs.readFileSync(exe, 'utf8'), 'NEW'); assert.strictEqual(fs.readFileSync(exe + '.old', 'utf8'), 'OLD'); assert.strictEqual(pendingUpdate(exe, '1.3.0'), null);
 });
 
+test('leftovers: deletes old unpacked copies, never recent, running or unrelated folders', async (t) => {
+  const { cleanLeftovers } = require('../core/update'), d = tmpDir(t), id = (c) => c.repeat(27), old = new Date(Date.now() - 2 * 3600000);
+  const make = (dir, file, time = old) => { const f = path.join(d, dir, file); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, ''); fs.utimesSync(path.join(d, dir), time, time); return f; };
+  make('nsa1B2.tmp', '7z-out/DeckForge.exe'); make(id('a'), 'DeckForge.exe');
+  make('nsc3.tmp', '7z-out/DeckForge.exe', new Date()); make(id('b'), 'DeckForge.exe', new Date()); make('nsd4.tmp', '7z-out/Other.exe'); make(id('c'), 'Other.exe'); make('DeckForge', 'DeckForge.exe');
+  const exe = make(id('e'), 'DeckForge.exe'); fs.copyFileSync(process.execPath, exe); const run = require('child_process').spawn(exe, ['-e', 'console.log(1); setTimeout(() => {}, 30000)'], { windowsHide: true }); await new Promise((r) => run.stdout.once('data', r));
+  await cleanLeftovers(d); const left = fs.readdirSync(d).sort(); run.kill(); await new Promise((r) => run.once('close', r));
+  assert.deepStrictEqual(left, ['DeckForge', id('b'), id('c'), id('e'), 'nsc3.tmp', 'nsd4.tmp'].sort()); assert.ok(fs.existsSync(exe));
+});
+
 test('pop-up deck: centered on the mouse, always inside the screen, big grids shrink', () => {
   const { popupBox } = require('../renderer/popup'); const area = { x: 0, y: 40, width: 1920, height: 1040 }, g = { cols: 5, rows: 3 };
   const inside = (b) => b.left >= area.x && b.top >= area.y && b.left + b.width <= area.x + area.width && b.top + b.height <= area.y + area.height;
