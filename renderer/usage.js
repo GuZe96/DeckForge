@@ -1,5 +1,5 @@
 'use strict';
-// "App time" tab: how long each program stays in the foreground. The numbers arrive already added up by core/usage.js.
+// "Statistics" tab: how long each program stays in the foreground. The numbers arrive already added up by core/usage.js.
 // Games wear the accent color, everything else a neutral one: two groups stay readable in every theme.
 const U = { range: 'week', all: false };
 const fmtDur = (s) => { const m = Math.round(s / 60), hh = Math.floor(m / 60); return s && s < 60 ? '< 1 min' : hh ? `${hh} h ${m % 60} min` : `${m} min`; };
@@ -10,12 +10,13 @@ async function usageTab(v) {
   const draw = async () => {
     seg.replaceChildren(...ranges.map(([id, name]) => h('button', { class: 'btn' + (U.range === id ? ' on' : ''), 'aria-pressed': String(U.range === id), onclick: () => { U.range = id; U.all = false; draw(); } }, name)));
     let r; try { r = await deck.usageReport(U.range); } catch (e) { return box.replaceChildren(h('p', { class: 'hint' }, e.message)); }
-    if (r.range === U.range) box.replaceChildren(...usageBody(r, draw)); // a slow answer must not cover a newer choice
+    if (r.range !== U.range) return; // a slow answer must not cover a newer choice
+    const y = $('.ulist', box)?.scrollTop || 0; box.replaceChildren(...usageBody(r, draw)); if (U.all) $('.ulist', box)?.scrollTo(0, y);
   };
   const s = S.cfg.settings;
-  v.append(h('div', { class: 'page' }, h('h2', null, I('clock', 20), tr('App time')),
+  v.append(h('div', { class: 'upage' },
+    h('div', { class: 'row uhead' }, h('h2', null, I('clock', 20), tr('Statistics')), h('span', { class: 'grow' }), seg, h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: !!s.usage, onchange: (e) => { s.usage = e.target.checked; save(); } }), tr('Record'))),
     h('p', { class: 'hint' }, tr('Counts the program in the foreground. Pauses when the PC is locked or after 5 minutes without input, except in full screen (games, videos). The data never leaves this PC.')),
-    h('div', { class: 'row', style: { margin: '12px 0' } }, seg, h('span', { class: 'grow' }), h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: !!s.usage, onchange: (e) => { s.usage = e.target.checked; save(); } }), tr('Record'))),
     box));
   U.draw = draw; await draw();
 }
@@ -26,14 +27,12 @@ function usageBody(r, draw) {
   if (!r.total) return [h('div', { class: 'card', style: { padding: '16px' } }, h('p', { class: 'hint' }, r.since ? tr('Nothing recorded in this period.') : tr('No data yet: leave DeckForge open (the tray is enough) and come back later.')))];
   const tile = (label, value, sub) => h('div', { class: 'utile' }, h('span', null, label), h('b', null, value), h('small', null, sub));
   const before = { day: tr('yesterday: {0}'), week: tr('7 days before: {0}'), month: tr('30 days before: {0}') }[r.range];
-  const parts = [h('div', { class: 'utiles' },
+  return [h('div', { class: 'utiles' },
     tile(tr('Total'), fmtDur(r.total), r.prev != null ? before.replace('{0}', fmtDur(r.prev)) : tr('since {0}', new Date(r.since + 'T12:00').toLocaleDateString(LOCALE))),
     tile(tr('Games'), fmtDur(r.games), tr('{0}% of the total', Math.round((r.games / r.total) * 100))),
     r.range === 'day' ? null : tile(tr('Daily average'), fmtDur(r.total / r.active), tr('over {0} days of use', r.active)),
     tile(tr('Longest session'), fmtDur(r.longest.max), r.longest.name)),
-  usageBars(r)];
-  if (r.range !== 'day') parts.push(usageHeat(r));
-  return [...parts, ...usageList(r, draw)];
+  h('div', { class: 'umain' }, h('div', { class: 'ucharts' }, usageBars(r), r.range === 'day' ? null : usageHeat(r)), usageList(r, draw))];
 }
 
 const uCard = (title, legend, ...kids) => h('section', { class: 'card ucard' }, h('header', null, h('b', null, title), legend), ...kids);
@@ -78,9 +77,15 @@ function usageList(r, draw) {
       h('small', null, `${Math.round((a.sec / r.total) * 100)}% · ${a.n === 1 ? tr('1 session') : tr('{0} sessions', a.n)} · ${tr('longest {0}', fmtDur(a.max))}`)),
     h('button', { class: 'btn sm' + (a.game ? ' on' : ''), title: tr('Count it as a game'), 'aria-label': tr('Count it as a game'), 'aria-pressed': String(a.game), onclick: () => edit(a, { game: !a.game }) }, I('gamepad', 14)),
     h('button', { class: 'btn sm', title: tr('Rename'), 'aria-label': tr('Rename'), onclick: async () => { const n = await askText(tr('Name to show (empty = the original one)'), a.name); if (n !== null) edit(a, { name: n }); } }, I('edit', 14)));
-  const shown = U.all ? r.apps : r.apps.slice(0, 10);
-  return [h('h3', null, tr('Programs')), ...shown.map(row1),
-    h('div', { class: 'row', style: { marginTop: '10px' } },
-      r.apps.length > shown.length ? h('button', { class: 'btn', onclick: () => { U.all = true; draw(); } }, tr('Show all ({0})', r.apps.length)) : null, h('span', { class: 'grow' }),
-      h('button', { class: 'btn danger', onclick: async () => { if (!confirm(tr('Move the whole history to the Recycle Bin?'))) return; try { await deck.usageClear(); } catch (e) { toast(e.message, true); } draw(); } }, I('trash', 14), tr('Delete history')))];
+  const rows = r.apps.map(row1), list = h('div', { class: 'ulist' + (U.all ? ' all' : '') }, rows);
+  const more = h('button', { class: 'btn', hidden: U.all, onclick: () => { U.all = true; draw(); } }, tr('Show all ({0})', r.apps.length));
+  // Only the programs that fit whole; the others wait behind "Show all"
+  if (!U.all) new ResizeObserver(() => {
+    rows.forEach((x) => { x.hidden = false; });
+    const cut = rows.filter((x) => x.offsetTop + x.offsetHeight > list.clientHeight);
+    cut.forEach((x) => { x.hidden = true; }); more.hidden = !cut.length;
+  }).observe(list);
+  return h('section', { class: 'uprog' }, h('h3', null, tr('Programs')), list,
+    h('div', { class: 'row' }, more, h('span', { class: 'grow' }),
+      h('button', { class: 'btn danger', onclick: async () => { if (!confirm(tr('Move the whole history to the Recycle Bin?'))) return; try { await deck.usageClear(); } catch (e) { toast(e.message, true); } draw(); } }, I('trash', 14), tr('Delete history'))));
 }

@@ -1,4 +1,4 @@
-// App time: how long each app stays in the foreground, hour by hour. Everything is in usage.json, on this PC only.
+// Statistics tab: how long each app stays in the foreground, hour by hour. Everything is in usage.json, on this PC only.
 // days[day][app] = { n: sessions, max: the longest in seconds, h: { hour: seconds } }
 // shortcut: a single file, rewritten whole (about half a MB a year); split it by year if saving becomes slow
 const fs = require('fs');
@@ -56,7 +56,7 @@ class Usage {
     this.open.set(app.id, { at: now, len }); this.dirty = true;
     return a;
   }
-  // the choice made in the App time tab wins over what identify() thinks
+  // the choice made in the Statistics tab wins over what identify() thinks
   isGame({ id, game }) { const a = this.load() && this.data.apps[id]; return a ? a.game : game; }
   // empty name = back to the original one (the next time the program is used)
   edit(id, { name, game }) {

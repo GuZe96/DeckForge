@@ -18,7 +18,7 @@ If you find it useful, you can buy me a coffee:
 - **Pop-up deck.** A shortcut opens the keys next to the mouse, on top of the game. Press one with a click or with the numbers 1-9 and it disappears. It never takes the focus away from the game.
 - **Deck on the phone.** Scan a QR code and the keys of the active profile appear in the browser of your phone, on the same Wi-Fi. Nothing to install, and the game keeps the focus.
 - **Automatic rules.** When a game or program opens, DeckForge does what you choose: switch profile, set Discord to 60%, turn on the OBS replay. When it closes, everything goes back as it was.
-- **App time.** How long you use each program and game: by hour, day and month, sessions, comparison with the previous period. The data never leaves your PC.
+- **Statistics.** How long you use each program and game: by hour, day and month, sessions, comparison with the previous period. The data never leaves your PC.
 - **Soundboard.** Sounds go to your headphones and to Discord together with your voice (needs a virtual audio cable such as VB-CABLE). Files, direct links or audio imported from YouTube.
 - **OBS Studio.** Scenes, recording, stream, replay (turn on, off and save), virtual camera, mute of a source.
 - **Discord and audio.** Microphone mute, Discord shortcuts, volume of a single program.
@@ -26,9 +26,9 @@ If you find it useful, you can buy me a coffee:
 - **Global shortcuts** for every key, 16 themes, automatic backups, export with sounds and icons.
 - **Updates itself** from this page, after checking the SHA-256 fingerprint. It can be turned off in Settings.
 
-| Pop-up deck | App time (sample data) |
+| Pop-up deck | Statistics (sample data) |
 | --- | --- |
-| ![Pop-up deck](docs/en/popup.png) | ![App time](docs/en/app-time.png) |
+| ![Pop-up deck](docs/en/popup.png) | ![Statistics](docs/en/app-time.png) |
 
 ## Install
 

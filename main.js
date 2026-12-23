@@ -250,7 +250,7 @@ function importFile(src, sub) {
 }
 
 
-// --- App time: every 5 seconds it notes the app in the foreground ---
+// --- Statistics tab: every 5 seconds it notes the app in the foreground ---
 const usage = new Usage(path.join(DATA, 'usage.json'));
 let usageAt = 0;
 function usageTick() {

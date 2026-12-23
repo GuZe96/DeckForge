@@ -740,7 +740,7 @@ window.addEventListener('load', async function boot() {
     { id: 'profiles', icon: 'user', title: tr('Profiles'), render: profilesTab },
     { id: 'rules', icon: 'zap', title: tr('Rules'), render: rulesTab },
     { id: 'plugins', icon: 'box', title: tr('Plugins'), render: pluginsTab },
-    { id: 'usage', icon: 'clock', title: tr('App time'), render: usageTab },
+    { id: 'usage', icon: 'clock', title: tr('Statistics'), render: usageTab },
     { id: 'settings', icon: 'settings', title: tr('Settings'), render: settingsTab, bottom: true });
   if (!DECK_WIN) $('#ask button[value=cancel]').textContent = tr('Cancel');
   document.body.classList.toggle('fs', DECK_WIN && !POPUP); document.body.classList.toggle('popup', POPUP); document.body.classList.toggle('phone', PHONE);

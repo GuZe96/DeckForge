@@ -1,6 +1,6 @@
 'use strict';
 // "Rules" tab: what happens by itself when a program opens and when it closes. The rules live in the configuration, core/rules.js runs them.
-const ruleUi = { open: null, seen: [], at: 0 }; // seen: the programs known to App time, the most used first
+const ruleUi = { open: null, seen: [], at: 0 }; // seen: the programs known to the Statistics tab, the most used first
 const NO_RULE = ['folder', 'back', 'home']; // they move around the keys of the page being looked at
 const ruleBadge = (id) => (id in S.rulesOn ? (S.rulesOn[id] ? tr('On trial') : tr('Active now')) : '');
 deck.on('rules', (on) => {
@@ -45,7 +45,7 @@ function ruleCard(r, redraw) {
     h('div', { class: 'rule-cols' },
       h('div', { class: 'field' }, h('label', null, tr('Name')), h('input', { value: r.name, onchange: (e) => { r.name = e.target.value.trim() || r.name; redraw(); } })),
       h('div', { class: 'field' }, h('label', null, tr('When it opens')), h('select', { onchange: (e) => { r.when = e.target.value; redraw(); } }, [['game', tr('Any game')], ['apps', tr('These programs')]].map(([id, name]) => h('option', { value: id, selected: r.when === id }, name))),
-        r.when === 'game' ? h('div', { class: 'hint' }, tr('Recognized from the folders of Steam, Epic, Riot and other stores. For the others press the controller next to their name in the App time tab.')) : null)),
+        r.when === 'game' ? h('div', { class: 'hint' }, tr('Recognized from the folders of Steam, Epic, Riot and other stores. For the others press the controller next to their name in the Statistics tab.')) : null)),
     apps,
     h('div', { class: 'rule-cols' },
       h('div', null, h('h3', null, tr('Do this')), actionCards(r.start, null, (def) => (def.undo ? h('span', { class: 'hint', title: tr('Goes back as it was when the program closes') }, tr('↩ goes back')) : null)), ruleAdd(r.start, redraw)),

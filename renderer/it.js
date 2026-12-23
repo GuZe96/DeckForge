@@ -5,7 +5,7 @@ const IT = {
   'Dark': 'Scuro', 'Light': 'Chiaro', 'Forest': 'Foresta', 'Pink': 'Rosa', 'Sand': 'Sabbia', 'Monochrome': 'Monocromo', 'Ocean': 'Oceano', 'Sunset': 'Tramonto',
   'Lavender': 'Lavanda', 'Mint': 'Menta', 'Light glass': 'Glass chiaro',
   // Tabs and common words
-  'Programs': 'Programmi', 'Sounds': 'Suoni', 'Profiles': 'Profili', 'Plugins': 'Plugin', 'Settings': 'Impostazioni', 'System': 'Sistema', 'App time': 'Tempo',
+  'Programs': 'Programmi', 'Sounds': 'Suoni', 'Profiles': 'Profili', 'Plugins': 'Plugin', 'Settings': 'Impostazioni', 'System': 'Sistema', 'Statistics': 'Statistiche',
   'Cancel': 'Annulla', 'Import': 'Importa', 'Export': 'Esporta', 'Open': 'Apri', 'Choose': 'Scegli', 'Choose…': 'Scegli…', 'Remove': 'Rimuovi', 'Browse': 'Sfoglia',
   'Update': 'Aggiorna', 'Refresh': 'Aggiorna', 'Download': 'Scarica', 'Restore': 'Ripristina', 'Rename': 'Rinomina', 'Duplicate': 'Duplica', 'Delete': 'Elimina', 'Del': 'Canc', 'Use': 'Usa',
   'Test': 'Prova', 'Clear': 'Svuota', 'Run': 'Esegui', 'Edit': 'Modifica', 'Copy': 'Copia', 'Paste': 'Incolla', 'Reset': 'Reimposta', 'Theme': 'Tema', 'None': 'Nessuno', 'No output': 'Nessuna', 'Test link': 'Prova link', 'Loading…': 'Caricamento…',
@@ -93,7 +93,7 @@ const IT = {
   'of {0} · {1} free': 'di {0} · liberi {1}', 'Windows exposes no temperature sensor on this PC.': 'Nessun sensore di temperatura esposto da Windows su questo PC.', 'Sensors: LibreHardwareMonitor': 'Sensori: LibreHardwareMonitor',
   'For precise CPU/GPU temperatures start LibreHardwareMonitor with its web server (port 8085); NVIDIA cards use nvidia-smi.': 'Per le temperature precise di CPU/GPU avvia LibreHardwareMonitor con il server web (porta 8085); le NVIDIA usano nvidia-smi.',
   'peak {0}%': 'picco {0}%', '{0}d ': '{0}g ', 'Open Spotify': 'Apri Spotify', 'Close': 'Chiudi',
-  // App time
+  // Statistics tab
   'Today': 'Oggi', '7 days': '7 giorni', '30 days': '30 giorni', 'All time': 'Sempre', 'yesterday: {0}': 'ieri: {0}', '7 days before: {0}': '7 giorni prima: {0}', '30 days before: {0}': '30 giorni prima: {0}', 'since {0}': 'dal {0}',
   'Counts the program in the foreground. Pauses when the PC is locked or after 5 minutes without input, except in full screen (games, videos). The data never leaves this PC.': 'Conta il programma in primo piano. Si ferma con il PC bloccato o dopo 5 minuti senza toccare nulla, tranne a schermo intero (giochi, video). I dati non lasciano mai questo PC.',
   'Nothing recorded in this period.': 'Niente di registrato in questo periodo.', 'No data yet: leave DeckForge open (the tray is enough) and come back later.': 'Ancora nessun dato: lascia aperto DeckForge (basta nella tray) e torna più tardi.',
@@ -159,7 +159,7 @@ const IT = {
   'Process name (e.g. photoshop)': 'Nome del processo (es. photoshop)', 'Name': 'Nome', 'When it opens': 'Quando si apre', 'Do this': 'Fai questo', 'When it closes, also': 'Alla chiusura, anche', 'Add an action': "Aggiungi un'azione",
   '↩ goes back': "↩ torna com'era", 'Goes back as it was when the program closes': "Torna com'era alla chiusura del programma",
   'What has ↩ goes back by itself. Here goes the rest, for example ending the stream.': "Quello che ha ↩ torna com'era da solo. Qui va il resto, per esempio fermare la diretta.",
-  'Recognized from the folders of Steam, Epic, Riot and other stores. For the others press the controller next to their name in the App time tab.': 'Riconosciuti dalle cartelle di Steam, Epic, Riot e altri store. Per gli altri premi il controller accanto al loro nome nella scheda Tempo.', 'Move up': 'Sposta su', 'Move down': 'Sposta giù',
+  'Recognized from the folders of Steam, Epic, Riot and other stores. For the others press the controller next to their name in the Statistics tab.': 'Riconosciuti dalle cartelle di Steam, Epic, Riot e altri store. Per gli altri premi il controller accanto al loro nome nella scheda Statistiche.', 'Move up': 'Sposta su', 'Move down': 'Sposta giù',
   // The same in both languages
   ...Object.fromEntries(['Discord', 'Push-to-talk (toggle)', 'Overlay on/off', 'ctrl+shift+s', 'Audio', 'No', 'Home', 'OBS', 'URL', 'https://...', 'Play / Stop', 'Shell', 'CMD', 'PowerShell', 'Volume +', 'Volume −', 'Media'].map((x) => [x, x])),
 };

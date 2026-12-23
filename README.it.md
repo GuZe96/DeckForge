@@ -18,7 +18,7 @@ Se ti è utile, puoi offrirmi un caffè:
 - **Deck a comparsa.** Una scorciatoia apre i tasti accanto al mouse, sopra il gioco. Ne premi uno con un clic o con i numeri 1-9 e il deck sparisce. Non toglie mai il focus al gioco.
 - **Deck sul telefono.** Inquadri un QR e i tasti del profilo attivo compaiono nel browser del telefono, sullo stesso Wi-Fi. Non si installa niente e il gioco tiene il focus.
 - **Regole automatiche.** Quando si apre un gioco o un programma, DeckForge fa quello che scegli: cambia profilo, porta Discord al 60%, accende il replay di OBS. Quando si chiude, tutto torna com'era.
-- **Tempo.** Quanto usi ogni programma e gioco: per ora, giorno e mese, sessioni, confronto con il periodo precedente. I dati non lasciano mai il tuo PC.
+- **Statistiche.** Quanto usi ogni programma e gioco: per ora, giorno e mese, sessioni, confronto con il periodo precedente. I dati non lasciano mai il tuo PC.
 - **Soundboard.** I suoni vanno nelle tue cuffie e su Discord insieme alla tua voce (serve un cavo audio virtuale come VB-CABLE). File, link diretti o audio importato da YouTube.
 - **OBS Studio.** Scene, registrazione, diretta, replay (accendi, spegni e salva), camera virtuale, muto di una sorgente.
 - **Discord e audio.** Muto del microfono, scorciatoie di Discord, volume di un singolo programma.
@@ -26,9 +26,9 @@ Se ti è utile, puoi offrirmi un caffè:
 - **Scorciatoie globali** per ogni tasto, 16 temi, backup automatici, esportazione con suoni e icone.
 - **Si aggiorna da solo** da questa pagina, dopo aver controllato l'impronta SHA-256. Puoi disattivarlo nelle Impostazioni.
 
-| Deck a comparsa | Tempo (dati di esempio) |
+| Deck a comparsa | Statistiche (dati di esempio) |
 | --- | --- |
-| ![Deck a comparsa](docs/it/popup.png) | ![Tempo](docs/it/app-time.png) |
+| ![Deck a comparsa](docs/it/popup.png) | ![Statistiche](docs/it/app-time.png) |
 
 ## Installazione
 
