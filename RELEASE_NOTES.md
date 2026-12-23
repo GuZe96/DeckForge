@@ -1,14 +1,15 @@
-# DeckForge 1.4.3
+# DeckForge 1.5.0
 
 *Testo in italiano più in basso.*
 
 ## What changes
-- **A bar at the top when a new version is ready**, with two buttons: "Update now" restarts DeckForge, "Later" closes the bar and the version is installed when you quit. It replaces the message that disappeared by itself.
-- **Check for updates by hand.** Settings → Info has a button that checks right away, even with "Update by itself" off. In that case the version is installed only when you press "Update now".
+- **Four new languages**: German, Spanish, French and Portuguese (Brazilian), next to English and Italian. They cover the whole app: window, tray icon, messages, mini stats and the deck on the phone. Choose one in Settings → Language.
+- **The "Like Windows" option is gone.** The list now shows the language in use. Until you choose one, DeckForge still starts in the language of Windows if it has it, otherwise in English.
+- In the Profiles tab, a long profile name no longer ends up under the box next to it.
 
-You will see the bar from the next version on: the one that brings you here still uses the old message.
+Found a wrong or odd translation? [Tell us here](https://github.com/GuZe96/DeckForge/issues).
 
-Coming from 1.4.1 or earlier? See also the [notes of 1.4.2](https://github.com/GuZe96/DeckForge/releases/tag/v1.4.2) (Statistics tab) and the [notes of 1.4.1](https://github.com/GuZe96/DeckForge/releases/tag/v1.4.1) (deck on the phone, desktop shortcut).
+Coming from 1.4.2 or earlier? See also the [notes of 1.4.3](https://github.com/GuZe96/DeckForge/releases/tag/v1.4.3) (update bar, check by hand), the [notes of 1.4.2](https://github.com/GuZe96/DeckForge/releases/tag/v1.4.2) (Statistics tab) and the [notes of 1.4.1](https://github.com/GuZe96/DeckForge/releases/tag/v1.4.1) (deck on the phone, desktop shortcut).
 
 ## Updating
 From 1.2.0 on, the app updates itself. From 1.1.0 or earlier, replace the exe once and keep the `DeckForgeData` folder next to it.
@@ -34,15 +35,16 @@ Get-FileHash .\DeckForge-portable.exe
 
 ---
 
-# DeckForge 1.4.3 (italiano)
+# DeckForge 1.5.0 (italiano)
 
 ## Cosa cambia
-- **Una barra in alto quando una versione nuova è pronta**, con due tasti: "Aggiorna ora" riavvia DeckForge, "Più tardi" chiude la barra e la versione si installa quando esci. Sostituisce il messaggio che spariva da solo.
-- **Controllo degli aggiornamenti a mano.** In Impostazioni → Info c'è un tasto che controlla subito, anche con "Aggiorna da solo" spento. In quel caso la versione si installa solo quando premi "Aggiorna ora".
+- **Quattro lingue nuove**: tedesco, spagnolo, francese e portoghese (brasiliano), oltre a inglese e italiano. Coprono tutta l'app: finestra, icona nella tray, messaggi, mini-statistiche e deck sul telefono. Si scelgono in Impostazioni → Lingua.
+- **Tolta la voce "Come Windows".** L'elenco mostra la lingua in uso. Finché non ne scegli una, DeckForge parte ancora nella lingua di Windows se ce l'ha, altrimenti in inglese.
+- Nella scheda Profili, un nome lungo non finisce più sotto la casella accanto.
 
-La barra la vedrai dalla prossima versione: quella che ti porta qui usa ancora il vecchio messaggio.
+Hai trovato una traduzione sbagliata o strana? [Scrivilo qui](https://github.com/GuZe96/DeckForge/issues).
 
-Arrivi dalla 1.4.1 o da una versione precedente? Vedi anche le [note della 1.4.2](https://github.com/GuZe96/DeckForge/releases/tag/v1.4.2) (scheda Statistiche) e le [note della 1.4.1](https://github.com/GuZe96/DeckForge/releases/tag/v1.4.1) (deck sul telefono, collegamento sul desktop).
+Arrivi dalla 1.4.2 o da una versione precedente? Vedi anche le [note della 1.4.3](https://github.com/GuZe96/DeckForge/releases/tag/v1.4.3) (barra degli aggiornamenti, controllo a mano), le [note della 1.4.2](https://github.com/GuZe96/DeckForge/releases/tag/v1.4.2) (scheda Statistiche) e le [note della 1.4.1](https://github.com/GuZe96/DeckForge/releases/tag/v1.4.1) (deck sul telefono, collegamento sul desktop).
 
 ## Aggiornare
 Dalla 1.2.0 in poi l'app si aggiorna da sola. Dalla 1.1.0 o precedenti sostituisci l'exe una volta e tieni accanto la cartella `DeckForgeData`.
