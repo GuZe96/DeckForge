@@ -525,6 +525,10 @@ function setupIpc() {
   ipcMain.handle('phone:firewall', openFirewall);
   ipcMain.handle('obs:test', async () => (await obs('GetVersion')).obsVersion);
   ipcMain.handle('update:open', () => shell.openExternal(RELEASES));
+  ipcMain.handle('app:shortcut', () => { // updates keep the name of the exe, so the shortcut stays valid
+    const target = EXE || process.execPath, args = app.isPackaged ? '' : `"${__dirname}"`;
+    if (!shell.writeShortcutLink(path.join(app.getPath('desktop'), 'DeckForge.lnk'), { target, args, cwd: path.dirname(target), description: 'DeckForge' })) throw new Error(tr('The shortcut was not created'));
+  });
   ipcMain.handle('app:restart', () => { restart = true; app.quit(); });
   ipcMain.handle('win:displays', () => {
     const cur = screen.getDisplayMatching(win.getBounds()).id;

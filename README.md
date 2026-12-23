@@ -34,6 +34,7 @@ If you find it useful, you can buy me a coffee:
 
 1. Download `DeckForge-portable.exe` from the [latest release](https://github.com/GuZe96/DeckForge/releases/latest) and put it in a folder of your own.
 2. Start it. Profiles, sounds and settings are saved in `DeckForgeData/`, next to the exe.
+3. If you want an icon on the desktop, press Settings → General → Desktop shortcut.
 
 The exe is not signed, so Windows SmartScreen may show a warning. To check the file, compare its fingerprint with the one in `DeckForge-portable.exe.sha256`:
 

@@ -47,6 +47,7 @@ contextBridge.exposeInMainWorld('deck', {
   obsTest: call('obs:test'),
   openUpdate: call('update:open'),
   restart: call('app:restart'),
+  desktopShortcut: call('app:shortcut'),
   applyLang: call('lang:apply'),
   exportProfile: call('profile:export'),
   importProfile: call('profile:import'),

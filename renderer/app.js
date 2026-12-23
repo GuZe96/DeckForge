@@ -627,7 +627,11 @@ function settingsTab(v) {
       row(tr('Close to tray'), tr('The X hides the window; keys and audio keep working'), chk('closeToTray')),
       row(tr('Shortcut to show/hide'), tr('Works from any program (empty = none)'), fieldInput({ key: 'showHotkey', type: 'hotkey', lazy: true, placeholder: tr('e.g. ctrl+alt+d') }, s, save).lastChild),
       row(tr('Pop-up deck'), tr('Shortcut that shows the keys next to the mouse, on top of games and programs. Press them with a click or with the numbers 1-9; right click = press and keep it open; Esc or a click outside = close'), fieldInput({ key: 'popupHotkey', type: 'hotkey', lazy: true, placeholder: tr('e.g. ctrl+alt+s, f13') }, s, save).lastChild),
-      row(tr('Update by itself'), tr('Downloads new versions from GitHub, checks them and uses them from the next start. Never during a full-screen game. Off = never checks'), chk('updates'))),
+      row(tr('Update by itself'), tr('Downloads new versions from GitHub, checks them and uses them from the next start. Never during a full-screen game. Off = never checks'), chk('updates')),
+      row(tr('Desktop shortcut'), tr('Creates an icon on the desktop that opens DeckForge'), h('button', { class: 'btn', onclick: async () => {
+        if (!confirm(tr('Create the DeckForge shortcut on the desktop?\nIt opens {0}\nIf there is already a shortcut with this name, it is replaced.', S.info.exe))) return;
+        try { await deck.desktopShortcut(); toast(tr('Shortcut created on the desktop')); } catch (e) { toast(e.message, true); }
+      } }, tr('Create')))),
     h('h3', null, tr('Phone')),
     phoneCard(),
     h('h3', null, 'Soundboard'),
