@@ -1,9 +1,45 @@
 {
   "name": "deckforge",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "DeckForge",
   "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/core.test.js",
+    "dist": "electron-builder --win portable"
+  },
+  "keywords": [],
   "author": "GuZe96",
   "license": "ISC",
-  "type": "commonjs"
+  "type": "commonjs",
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.deckforge.app",
+    "productName": "DeckForge",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "core/**",
+      "plugins/**",
+      "renderer/**",
+      "assets/**"
+    ],
+    "win": {
+      "target": "portable",
+      "icon": "assets/icon.ico",
+      "signAndEditExecutable": true
+    },
+    "toolsets": {
+      "winCodeSign": "1.1.0"
+    },
+    "portable": {
+      "artifactName": "DeckForge-portable.exe"
+    }
+  }
 }

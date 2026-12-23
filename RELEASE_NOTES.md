@@ -1,4 +1,4 @@
-# DeckForge 1.4.0
+# DeckForge 1.4.1
 
 *Testo in italiano più in basso.*
 
@@ -32,7 +32,7 @@ Get-FileHash .\DeckForge-portable.exe
 
 ---
 
-# DeckForge 1.4.0 (italiano)
+# DeckForge 1.4.1 (italiano)
 
 ## Cosa cambia
 - **Deck sul telefono.** In Impostazioni → Telefono accendilo e inquadra il QR con un telefono sullo stesso Wi-Fi: i tasti del profilo attivo compaiono nel suo browser. Non si installa niente. Pagine, cartelle, icone e tasti dal vivo funzionano come sul PC, le modifiche arrivano da sole e una pressione non toglie il focus al gioco.
