@@ -1,11 +1,14 @@
-# DeckForge 1.4.2
+# DeckForge 1.4.3
 
 *Testo in italiano più in basso.*
 
 ## What changes
-- **The App time tab is now called Statistics** and fits the window: charts on the left, programs on the right, larger or smaller with the window. No more long page to scroll. You see the programs that fit; "Show all" opens the full list.
+- **A bar at the top when a new version is ready**, with two buttons: "Update now" restarts DeckForge, "Later" closes the bar and the version is installed when you quit. It replaces the message that disappeared by itself.
+- **Check for updates by hand.** Settings → Info has a button that checks right away, even with "Update by itself" off. In that case the version is installed only when you press "Update now".
 
-Coming from 1.3.3 or earlier? You also get the deck on the phone and the desktop shortcut: see the [notes of 1.4.1](https://github.com/GuZe96/DeckForge/releases/tag/v1.4.1).
+You will see the bar from the next version on: the one that brings you here still uses the old message.
+
+Coming from 1.4.1 or earlier? See also the [notes of 1.4.2](https://github.com/GuZe96/DeckForge/releases/tag/v1.4.2) (Statistics tab) and the [notes of 1.4.1](https://github.com/GuZe96/DeckForge/releases/tag/v1.4.1) (deck on the phone, desktop shortcut).
 
 ## Updating
 From 1.2.0 on, the app updates itself. From 1.1.0 or earlier, replace the exe once and keep the `DeckForgeData` folder next to it.
@@ -31,12 +34,15 @@ Get-FileHash .\DeckForge-portable.exe
 
 ---
 
-# DeckForge 1.4.2 (italiano)
+# DeckForge 1.4.3 (italiano)
 
 ## Cosa cambia
-- **La scheda Tempo ora si chiama Statistiche** e si adatta alla finestra: grafici a sinistra, programmi a destra, più grandi o più piccoli insieme alla finestra. Niente più pagina lunga da scorrere. Vedi i programmi che ci stanno; "Mostra tutti" apre l'elenco completo.
+- **Una barra in alto quando una versione nuova è pronta**, con due tasti: "Aggiorna ora" riavvia DeckForge, "Più tardi" chiude la barra e la versione si installa quando esci. Sostituisce il messaggio che spariva da solo.
+- **Controllo degli aggiornamenti a mano.** In Impostazioni → Info c'è un tasto che controlla subito, anche con "Aggiorna da solo" spento. In quel caso la versione si installa solo quando premi "Aggiorna ora".
 
-Arrivi dalla 1.3.3 o da una versione precedente? Trovi anche il deck sul telefono e il collegamento sul desktop: vedi le [note della 1.4.1](https://github.com/GuZe96/DeckForge/releases/tag/v1.4.1).
+La barra la vedrai dalla prossima versione: quella che ti porta qui usa ancora il vecchio messaggio.
+
+Arrivi dalla 1.4.1 o da una versione precedente? Vedi anche le [note della 1.4.2](https://github.com/GuZe96/DeckForge/releases/tag/v1.4.2) (scheda Statistiche) e le [note della 1.4.1](https://github.com/GuZe96/DeckForge/releases/tag/v1.4.1) (deck sul telefono, collegamento sul desktop).
 
 ## Aggiornare
 Dalla 1.2.0 in poi l'app si aggiorna da sola. Dalla 1.1.0 o precedenti sostituisci l'exe una volta e tieni accanto la cartella `DeckForgeData`.
