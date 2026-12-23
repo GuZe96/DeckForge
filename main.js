@@ -17,6 +17,8 @@ const { obsRequest } = require('./core/obs');
 const { checkUpdate, downloadUpdate, pendingUpdate, swapScript, cleanLeftovers, RELEASES } = require('./core/update');
 const { Usage, identify } = require('./core/usage');
 const { Rules } = require('./core/rules');
+const { Phone, PORT, newCode, lanIps } = require('./core/phone');
+const { qrSvg } = require('./core/qr');
 const ps = require('./core/ps');
 const { tr, setLang, pickLang } = require('./renderer/i18n');
 
@@ -46,15 +48,16 @@ const resolveMedia = (p) => {
   if (/^(https?|file|data):/i.test(p)) return p;
   return pathToFileURL(path.isAbsolute(p) ? p : path.join(DATA, p)).href;
 };
-const emitAll = (ch, data) => BrowserWindow.getAllWindows().forEach((w) => { if (!w.isDestroyed()) w.webContents.send('emit', ch, data); });
+const emitAll = (ch, data) => { BrowserWindow.getAllWindows().forEach((w) => { if (!w.isDestroyed()) w.webContents.send('emit', ch, data); }); phone.send(ch, data); };
 const live = new Live();
+const spotify = new Spotify(DATA);
 
 // Conditions for macros: app in the foreground / running, microphone, time range, CPU load
 const isRunning = (name) => new Promise((res) => require('child_process').execFile('tasklist', ['/FI', `IMAGENAME eq ${name.replace(/(\.exe)?$/i, '.exe')}`, '/NH', '/FO', 'CSV'], { windowsHide: true }, (e, out) => res(!e && /\.exe/i.test(out || ''))));
 const cond = (s) => evalCond(s, live.state, isRunning);
 
 // Mini stats widget (small always-on-top window; position and state in mini.json)
-// mini.json also holds deckFs (the screen that had the full screen open, to reopen at start) and what the active rules must put back
+// mini.json also holds deckFs (the screen that had the full screen open, to reopen at start), what the active rules must put back and the deck on the phone
 const MINI_FILE = path.join(DATA, 'mini.json');
 let mini = null; const statsUsers = new Set(); let statsRef = null;
 const miniCfg = () => { try { return JSON.parse(fs.readFileSync(MINI_FILE, 'utf8')); } catch { return {}; } };
@@ -227,13 +230,14 @@ function togglePopup() {
 app.on('web-contents-created', (_e, wc) => wc.on('will-navigate', (e) => e.preventDefault()));
 
 // every window has its own copy of the configuration: whoever saves updates the others
-const syncCfg = (from) => BrowserWindow.getAllWindows().forEach((w) => { if (!w.isDestroyed() && w.webContents !== from) w.webContents.send('emit', 'cfg', store.cfg); });
+const syncCfg = (from) => { BrowserWindow.getAllWindows().forEach((w) => { if (!w.isDestroyed() && w.webContents !== from) w.webContents.send('emit', 'cfg', store.cfg); }); phone.sync(); };
 
 // After a change of language or of the whole configuration every window starts again from scratch
 function reloadWindows() {
   if (popup) popup.destroy(); // it opens as soon as it is loaded: the next time it is needed
   applyLang(); applySettings(store.cfg.settings); applyHotkeys(); buildTray();
   for (const w of BrowserWindow.getAllWindows()) { const u = new URL(w.webContents.getURL()); u.searchParams.set('lang', lang); w.loadURL(u.href); }
+  phone.hello(); phone.sync();
 }
 
 function importFile(src, sub) {
@@ -283,6 +287,37 @@ function rulesStart() {
 }
 // { id: true if on trial }: the active ones
 const rulesOn = () => Object.fromEntries(rules ? [...rules.active].map(([id, a]) => [id, !!a.test]) : []);
+
+// --- Deck on the phone (core/phone.js). On/off and code are in mini.json: exports and backups must not carry them, nor bring back an old code ---
+const phone = new Phone({ dataDir: DATA, version: app.getVersion(), lang: () => lang, cfg: () => store.cfg, on: {
+  press: (key) => emit('press', key), // the main window presses it, like a global shortcut: no window comes to the foreground
+  spotify: (cmd) => spotify.cmd(cmd),
+  phones: (n) => emit('phones', n),
+  need: (widgets) => {
+    if (['gpu', 'net', 'temp'].some((w) => widgets.has(w))) statsAcquire('phone'); else statsRelease('phone');
+    if (widgets.has('spotify')) spotify.start(emitAll);
+  },
+} });
+async function phoneSet(on) {
+  const code = miniCfg().phone?.code || newCode();
+  if (on) await phone.start(code); else phone.stop();
+  miniSave({ phone: { on, code } });
+}
+// Windows remembers the permission by program, and the portable exe unpacks into a new folder at every version: the rule is about the port
+const FW = 'DeckForge-phone';
+const firewallOpen = () => new Promise((res) => require('child_process').execFile('reg', ['query', 'HKLM\\SYSTEM\\CurrentControlSet\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\FirewallRules', '/v', FW], { windowsHide: true }, (e, out) => res(!e && /\|Active=TRUE\|/i.test(out) && out.includes(`|LPort=${PORT}|`))));
+async function openFirewall() {
+  const exe = process.execPath.replace(/'/g, "''"); // refusing the Windows prompt leaves "block" rules for this exe, which win over ours
+  const rule = `Get-NetFirewallApplicationFilter -Program '${exe}' -ErrorAction SilentlyContinue | Get-NetFirewallRule | Where-Object Action -eq Block | Remove-NetFirewallRule; Remove-NetFirewallRule -Name ${FW} -ErrorAction SilentlyContinue; New-NetFirewallRule -Name ${FW} -DisplayName 'DeckForge (phone)' -Direction Inbound -Action Allow -Protocol TCP -LocalPort ${PORT} -RemoteAddress LocalSubnet`;
+  const admin = `Start-Process powershell -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile','-EncodedCommand','${Buffer.from(rule, 'utf16le').toString('base64')}'`;
+  await new Promise((res) => require('child_process').execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', admin], { windowsHide: true }, res));
+  if (!await firewallOpen()) throw new Error(tr('The firewall was not changed'));
+}
+async function phoneInfo(ip) {
+  const [ips, firewall] = await Promise.all([lanIps(), firewallOpen()]), on = phone.running; if (!on || !ips.length) return { on, firewall };
+  const url = phone.url(ip = ips.includes(ip) ? ip : ips[0]);
+  return { on, firewall, ips, ip, url, qr: 'data:image/svg+xml,' + encodeURIComponent(qrSvg(url)), phones: phone.clients.size };
+}
 
 // --- New versions: the portable exe updates itself, a development copy only tells ---
 const EXE = process.env.PORTABLE_EXECUTABLE_FILE;
@@ -411,16 +446,17 @@ function setupIpc() {
   }));
   const changed = (e) => { applyHotkeys(); buildTray(); syncCfg(e.sender); };
   ipcMain.handle('cfg:save', (e, cfg) => { store.save(cfg); changed(e); });
-  ipcMain.handle('cfg:reset', () => { store.backup(true); setLang(pickLang(app.getLocale())); store.save(require('./core/store').defaultConfig()); reloadWindows(); });
+  ipcMain.handle('cfg:reset', () => { store.backup(true); setLang(pickLang(app.getLocale())); store.save(require('./core/store').defaultConfig()); phone.stop(); miniSave({ phone: undefined }); reloadWindows(); });
   ipcMain.handle('lang:apply', reloadWindows);
   ipcMain.handle('rules:test', (_e, id) => rules.test(id));
   ipcMain.handle('settings:apply', (_e, s) => applySettings(s));
   // navigation and messages go to the window that pressed the key; audio stays on the main one
-  ipcMain.handle('key:run', async (e, key) => {
+  ipcMain.handle('key:run', async (e, key, phoneId) => { // phoneId: pressed from that phone
     const fromPopup = !!popup && e.sender === popup.webContents;
     if (fromPopup) popupKeys(false); // a key that presses "1" or Esc must reach the program, not us
     await runKey(key, registry, { ...ctx, emit: (ch, data) => {
-      if (ch === 'toast' && fromPopup) balloon(data); // the pop-up is already closed
+      if (phoneId && (ch === 'toast' || (ch === 'nav' && data.type !== 'profile'))) phone.send(ch, data, phoneId); // the profile changes for everybody
+      else if (ch === 'toast' && fromPopup) balloon(data); // the pop-up is already closed
       else if ((ch === 'nav' || ch === 'toast') && !e.sender.isDestroyed()) e.sender.send('emit', ch, data);
       else emit(ch, data);
     } });
@@ -481,9 +517,12 @@ function setupIpc() {
   ipcMain.handle('usage:report', (_e, range) => usage.report(range));
   ipcMain.handle('usage:edit', (_e, id, patch) => usage.edit(id, patch));
   ipcMain.handle('usage:clear', async () => { if (fs.existsSync(usage.file)) await shell.trashItem(usage.file); usage.clear(); });
-  const spotify = new Spotify(DATA);
   ipcMain.handle('spotify:start', () => { spotify.start(emitAll); return true; });
   ipcMain.handle('spotify:cmd', (_e, c) => { spotify.cmd(c); return true; });
+  ipcMain.handle('phone:info', (_e, ip) => phoneInfo(ip));
+  ipcMain.handle('phone:set', (_e, on) => phoneSet(!!on));
+  ipcMain.handle('phone:renew', () => { const code = newCode(); phone.renew(code); miniSave({ phone: { on: phone.running, code } }); });
+  ipcMain.handle('phone:firewall', openFirewall);
   ipcMain.handle('obs:test', async () => (await obs('GetVersion')).obsVersion);
   ipcMain.handle('update:open', () => shell.openExternal(RELEASES));
   ipcMain.handle('app:restart', () => { restart = true; app.quit(); });
@@ -543,6 +582,7 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
     if (SMOKE) return;
     usageStart(); rulesStart();
     if (miniCfg().open) toggleMini(true);
+    if (miniCfg().phone?.on) phone.start(miniCfg().phone.code).catch((e) => balloon({ msg: tr('Deck on the phone: {0}', e.message), error: true }));
     if (store.notice) dialog.showMessageBox({ type: 'warning', title: 'DeckForge', message: tr('Configuration recovered'), detail: store.notice });
     if (EXE) setTimeout(() => { fs.rm(EXE + '.old', { force: true }, () => {}); cleanLeftovers().catch(() => {}); }, 15000); // .old = the version replaced by the last update
     setTimeout(lookForUpdate, 5000); setInterval(lookForUpdate, 3 * 3600 * 1000);

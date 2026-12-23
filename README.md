@@ -16,6 +16,7 @@ If you find it useful, you can buy me a coffee:
 
 - **Keys with pages, folders and profiles.** Each key runs one action or a whole sequence. A profile can turn on by itself when its program comes to the foreground.
 - **Pop-up deck.** A shortcut opens the keys next to the mouse, on top of the game. Press one with a click or with the numbers 1-9 and it disappears. It never takes the focus away from the game.
+- **Deck on the phone.** Scan a QR code and the keys of the active profile appear in the browser of your phone, on the same Wi-Fi. Nothing to install, and the game keeps the focus.
 - **Automatic rules.** When a game or program opens, DeckForge does what you choose: switch profile, set Discord to 60%, turn on the OBS replay. When it closes, everything goes back as it was.
 - **App time.** How long you use each program and game: by hour, day and month, sessions, comparison with the previous period. The data never leaves your PC.
 - **Soundboard.** Sounds go to your headphones and to Discord together with your voice (needs a virtual audio cable such as VB-CABLE). Files, direct links or audio imported from YouTube.
@@ -41,6 +42,17 @@ Get-FileHash .\DeckForge-portable.exe
 ```
 
 To use the pop-up deck, choose its shortcut in Settings → General. A mouse button that sends F13 works well. Games in exclusive full screen may cover it: use borderless window mode.
+
+## Use the phone as a deck
+
+1. In Settings → Phone, turn on "Deck on the phone". Windows asks once for the permission of an administrator: it opens port 8787 for the local network only.
+2. Scan the QR code with a phone on the same Wi-Fi.
+
+From the phone you can only press the keys and move between pages. Held sideways it shows the same grid as the PC, upright up to 4 columns that scroll.
+
+**Whoever has the code in the address controls the PC**, because keys can start programs. It is off until you turn it on, it answers only the local network, and "New code" disconnects everybody. The connection is not encrypted: use it only on your home network and do not show the QR code in a stream.
+
+Without https a web page cannot ask the phone to keep its screen on. DeckForge plays an invisible video after the first touch, which should have the same effect; if your screen turns off anyway, raise the auto-lock time of the phone.
 
 ## Write a plugin
 

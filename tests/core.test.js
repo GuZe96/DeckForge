@@ -486,3 +486,77 @@ test('OBS: command, right and wrong password, readable errors', async (t) => {
   const sent = [], ctx = { emit() {}, obs: async (type) => { sent.push(type); return { outputActive: false }; } }; // keys made before "op" existed; already off = nothing to do
   await runKey({ actions: [act('obs-replay', {}), act('obs-record', {}), act('obs-replay', { op: 'Stop' })] }, reg, ctx); assert.deepStrictEqual(sent, ['SaveReplayBuffer', 'ToggleRecord', 'GetReplayBufferStatus']);
 });
+
+// Deck on the phone: real server on this PC only, with a configuration full of things that must not come out
+async function phoneBench(t) {
+  const { Phone, newCode } = require('../core/phone'), dir = tmpDir(t), code = newCode(), done = { pressed: [], spotify: [], need: [], phones: 0 };
+  fs.mkdirSync(path.join(dir, 'icons')); fs.writeFileSync(path.join(dir, 'icons', 'mine.png'), 'PNG'); fs.writeFileSync(path.join(dir, 'icons', 'other.png'), 'NO'); fs.writeFileSync(path.join(dir, 'config.json'), 'SECRET');
+  const cfg = { activeProfile: 'a', settings: { theme: 'nord', brightness: 80, obsPassword: 'SECRET', obsAddress: 'SECRET', bgImage: '' }, rules: [{ id: 'SECRET' }], profiles: [
+    { id: 'a', name: 'Games', cols: 5, rows: 3, autoApp: 'SECRET', pages: { root: { name: 'Home', keys: {
+      0: { title: 'Run', icon: 'icons/mine.png', hotkey: 'SECRET', toggle: true, state: 1, actions: [{ type: 'run-command', settings: { command: 'SECRET' } }], alt: { title: 'Off', icon: 'i:mute', actions: [{ type: 'open-app', settings: { path: 'SECRET' } }] } },
+      1: { widget: 'gpu', actions: [] }, 2: { widget: 'spotify', actions: [] } } } } },
+    { id: 'b', name: 'SECRET', cols: 1, rows: 1, pages: { root: { name: 'SECRET', keys: { 0: { title: 'SECRET', icon: 'icons/other.png', actions: [] } } } } }] };
+  const phone = new Phone({ dataDir: dir, version: '1', lang: () => 'it', cfg: () => cfg, on: { press: (k) => done.pressed.push(k), spotify: (c) => done.spotify.push(c), need: (w) => { done.need = [...w]; }, phones: (n) => { done.phones = n; } } });
+  await phone.start(code, { host: '127.0.0.1', port: 0 }); t.after(() => phone.stop());
+  const base = `http://127.0.0.1:${phone.port}/`, get = (file, o, c = phone.code) => fetch(`${base}${c}/${file}`, { redirect: 'manual', ...o });
+  const press = async (d) => (await get('press', { method: 'POST', body: JSON.stringify(d) })).status;
+  // a phone: got = the messages received so far, until(channel) = the next one of that channel
+  const join = async () => {
+    const r = await get('events'), got = []; let over = false, wake = () => {};
+    (async () => { let buf = ''; try { for await (const b of r.body) { const parts = (buf + Buffer.from(b)).split('\n\n'); buf = parts.pop(); got.push(...parts.map((x) => JSON.parse(x.slice(6)))); wake(); } } catch { /* cut */ } over = true; wake(); })();
+    const until = async (ch) => { for (;;) { const at = got.findIndex((m) => m.ch === ch); if (at >= 0) return got.splice(at, 1)[0].data; if (over) return null; await new Promise((res) => { wake = res; }); } };
+    return { got, until, id: (await until('hello')).id, cfg: await until('cfg') };
+  };
+  return { phone, cfg, done, base, get, press, join };
+}
+test('phone: without the right code nothing comes out; new code and switching off throw everybody out', async (t) => {
+  const { newCode } = require('../core/phone'), { phone, base, get, join, press, done } = await phoneBench(t);
+  assert.match(phone.code, /^[\w-]{22}$/); assert.notStrictEqual(newCode(), newCode());
+  for (const file of ['', 'phone.html', 'app.js', 'ping', 'events', 'media/x.png']) assert.strictEqual((await get(file, {}, newCode())).status, 403, file);
+  assert.strictEqual((await get('press', { method: 'POST', body: '{}' }, newCode())).status, 403); assert.strictEqual((await fetch(base)).status, 404); assert.strictEqual((await fetch(base + 'favicon.ico')).status, 404);
+  const home = await get(''); assert.deepStrictEqual([home.status, home.headers.get('location')], [302, 'phone.html?deck=phone&lang=it']);
+  const page = await get('phone.html'); assert.strictEqual(page.status, 200); assert.match(page.headers.get('content-security-policy'), /default-src 'none'/);
+  for (const [, file] of (await page.text()).matchAll(/(?:src|href)="([^"]+)"/g)) assert.strictEqual((await get(file)).status, 200, file);
+  for (const file of ['main.js', 'index.html', 'config.json', '../main.js', '..%2fmain.js', 'media/../config.json', 'constructor']) assert.strictEqual((await fetch(`${base}${phone.code}/${file}`)).status, 404, file);
+  const a = await join(), old = phone.code; phone.renew(newCode()); assert.strictEqual(await a.until('x'), null);
+  assert.strictEqual((await get('ping', {}, old)).status, 403); assert.strictEqual((await get('ping')).status, 204); assert.strictEqual(await press({ id: a.id, profile: 'a', page: 'root', i: 0 }), 409); assert.deepStrictEqual(done.pressed, []);
+  const b = await join(); phone.stop(); assert.strictEqual(await b.until('x'), null); await assert.rejects(get('ping')); assert.strictEqual(phone.running, false);
+  await phone.start(phone.code, { host: '127.0.0.1', port: phone.port }); assert.strictEqual((await get('ping')).status, 204); // same address as before
+  const { phone: other } = await phoneBench(t); other.stop(); await assert.rejects(other.start(newCode(), { host: '127.0.0.1', port: phone.port }), /already used/); assert.strictEqual(other.running, false);
+});
+test('phone: too many wrong codes block that address; only private addresses get in', async (t) => {
+  const { newCode, isLan } = require('../core/phone'), { get } = await phoneBench(t), codes = [];
+  for (let i = 0; i < 22; i++) codes.push((await get('ping', {}, newCode())).status);
+  assert.deepStrictEqual([codes[0], codes[19], codes[20]], [403, 403, 429]); assert.strictEqual((await get('ping')).status, 429);
+  assert.deepStrictEqual(['192.168.1.5', '10.1.2.3', '172.20.0.1', '127.0.0.1', '8.8.8.8', '172.32.0.1', '100.64.0.1', '2a01::1', undefined].map(isLan), [true, true, true, true, false, false, false, false, false]);
+});
+test('phone: sees how the keys look, never what they do nor the rest of the configuration', async (t) => {
+  const { phone, cfg, get, join, done } = await phoneBench(t), a = await join();
+  assert.ok(!JSON.stringify(a.cfg).includes('SECRET')); assert.strictEqual(a.cfg.profiles.length, 1);
+  const k = a.cfg.profiles[0].pages.root.keys[0]; assert.deepStrictEqual([k.title, k.state, k.alt.title, k.alt.icon, k.actions.length], ['Run', 1, 'Off', 'i:mute', 1]);
+  const img = await get(k.icon); assert.deepStrictEqual([img.headers.get('content-type'), await img.text()], ['image/png', 'PNG']);
+  assert.deepStrictEqual([done.phones, done.need], [1, ['gpu', 'spotify']]);
+  phone.send('live', { cpu: 5, vol: 30, fg: 'SECRET', app: { path: 'SECRET' } }); assert.deepStrictEqual(await a.until('live'), { cpu: 5, vol: 30 });
+  phone.send('usage', 'SECRET'); phone.sync(); // not for phones; nothing changed
+  phone.send('spotify', { app: true, title: 'Song', cover: 'icons/other.png' }); const sp = await a.until('spotify'); assert.strictEqual(await (await get(sp.cover)).text(), 'NO');
+  assert.deepStrictEqual(a.got, []);
+  cfg.activeProfile = 'b'; phone.sync(); const b = await a.until('cfg'); assert.strictEqual(b.activeProfile, 'b'); assert.deepStrictEqual(done.need, []);
+  assert.strictEqual((await get(k.icon)).status, 404); assert.strictEqual((await get(b.profiles[0].pages.root.keys[0].icon)).status, 200); // only the pictures in use
+});
+test('phone: presses only keys that are there, messages go back to who pressed', async (t) => {
+  const { phone, cfg, press, join, get, done } = await phoneBench(t), a = await join(), b = await join(), key = { id: a.id, profile: 'a', page: 'root', i: 0 };
+  assert.strictEqual(await press(key), 204); assert.deepStrictEqual(done.pressed, [{ page: 'root', i: 0, twice: false, phone: a.id }]);
+  for (const bad of [{ id: 99 }, { profile: 'b' }, { page: 'x' }, { page: '__proto__' }, { i: 9 }, { i: '0' }, { i: 'constructor' }]) assert.strictEqual(await press({ ...key, ...bad }), 409, JSON.stringify(bad));
+  assert.strictEqual(await press({ ...key, cmd: 'next' }), 400); assert.strictEqual(await press({ ...key, i: 2, cmd: 'rm' }), 400); assert.strictEqual(await press({ ...key, i: 2, cmd: 'next' }), 204);
+  for (const body of ['', 'null', '{', '5', 'x'.repeat(500)]) assert.strictEqual((await get('press', { method: 'POST', body })).status, 400);
+  await assert.rejects(get('press', { method: 'POST', body: 'x'.repeat(5000) }));
+  assert.deepStrictEqual([done.pressed.length, done.spotify], [1, ['next']]);
+  phone.send('nav', { type: 'folder', id: 'f' }, a.id); phone.send('toast', { msg: 'hi' }); assert.deepStrictEqual(await b.until('toast'), { msg: 'hi' }); assert.deepStrictEqual([(await a.until('nav')).id, b.got], ['f', []]);
+  const flood = []; for (let i = 0; i < 40; i++) flood.push(await press({ ...key, id: b.id })); assert.ok(flood.includes(429) && flood[0] === 204);
+  cfg.activeProfile = 'b'; assert.strictEqual(await press({ ...key, id: b.id }) === 204, false); // the phone was still looking at the other profile
+});
+test('phone: QR code identical to the one of a known library (python qrcode 8.2)', () => {
+  const { qrMatrix, qrSvg } = require('../core/qr'), sha = (s) => require('crypto').createHash('sha256').update(s).digest('hex'), url = 'http://192.168.1.74:8787/AbCdEfGhIjKlMnOpQrStUv/';
+  assert.strictEqual(sha(qrMatrix(url).map((r) => r.join('')).join('\n')), '3579ef7d4b4733c27e8f113cbf7ece341d2251e47a8378f0fcca89a6cdff1178');
+  assert.match(qrSvg('http://255.255.255.255:65535/' + 'x'.repeat(23)), /^<svg /); assert.throws(() => qrMatrix('x'.repeat(79)));
+});

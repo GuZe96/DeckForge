@@ -16,6 +16,7 @@ Se ti è utile, puoi offrirmi un caffè:
 
 - **Tasti con pagine, cartelle e profili.** Ogni tasto esegue un'azione o una sequenza intera. Un profilo può attivarsi da solo quando il suo programma passa in primo piano.
 - **Deck a comparsa.** Una scorciatoia apre i tasti accanto al mouse, sopra il gioco. Ne premi uno con un clic o con i numeri 1-9 e il deck sparisce. Non toglie mai il focus al gioco.
+- **Deck sul telefono.** Inquadri un QR e i tasti del profilo attivo compaiono nel browser del telefono, sullo stesso Wi-Fi. Non si installa niente e il gioco tiene il focus.
 - **Regole automatiche.** Quando si apre un gioco o un programma, DeckForge fa quello che scegli: cambia profilo, porta Discord al 60%, accende il replay di OBS. Quando si chiude, tutto torna com'era.
 - **Tempo.** Quanto usi ogni programma e gioco: per ora, giorno e mese, sessioni, confronto con il periodo precedente. I dati non lasciano mai il tuo PC.
 - **Soundboard.** I suoni vanno nelle tue cuffie e su Discord insieme alla tua voce (serve un cavo audio virtuale come VB-CABLE). File, link diretti o audio importato da YouTube.
@@ -41,6 +42,17 @@ Get-FileHash .\DeckForge-portable.exe
 ```
 
 Per usare il deck a comparsa, scegli la sua scorciatoia in Impostazioni → Generale. Va bene anche un tasto del mouse che invia F13. I giochi a schermo intero esclusivo possono coprirlo: usa la modalità finestra senza bordi.
+
+## Usare il telefono come deck
+
+1. In Impostazioni → Telefono accendi "Deck sul telefono". Windows chiede una volta sola il permesso di un amministratore: apre la porta 8787 solo per la rete locale.
+2. Inquadra il QR con un telefono sullo stesso Wi-Fi.
+
+Dal telefono si possono solo premere i tasti e girare tra le pagine. In orizzontale la griglia è la stessa del PC, in verticale diventa di 4 colonne al massimo, a scorrimento.
+
+**Chi ha il codice nell'indirizzo comanda il PC**, perché i tasti possono avviare programmi. È spento finché non lo accendi, risponde solo alla rete locale e "Nuovo codice" scollega tutti. La connessione non è cifrata: usalo solo sulla rete di casa e non mostrare il QR in diretta.
+
+Senza https una pagina web non può chiedere al telefono di tenere acceso lo schermo. DeckForge avvia un video invisibile al primo tocco, che dovrebbe avere lo stesso effetto; se lo schermo si spegne comunque, allunga il blocco automatico del telefono.
 
 ## Scrivere un plugin
 

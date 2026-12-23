@@ -260,6 +260,24 @@ body.popup .key.empty { opacity:.2; }
 @keyframes popIn { from { opacity:0; transform:scale(.96); } }
 @media (prefers-reduced-motion:reduce) { body.popup .device { animation:none; } }
 
+/* Deck on the phone. Sideways = the grid of the PC; upright = up to 4 columns that scroll, without the empty keys */
+body.phone { touch-action:manipulation; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent; }
+body.phone #view, body.phone .deckview { height:100%; }
+body.phone .stage { padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+body.phone .crumbs:has(span) { display:flex; margin:0; padding:4px 2vmin 0; } body.phone .crumbs button { padding:9px 12px; font-size:15px; }
+@media (orientation:portrait) {
+  body.phone .deckwrap { min-height:auto; } body.phone .deckwrap.fit .device { height:auto; }
+  body.phone .grid.fit { height:auto; gap:10px; grid-template-columns:repeat(var(--cols,4),minmax(0,1fr)) !important; grid-template-rows:none !important; }
+  body.phone .grid.fit .key { aspect-ratio:1; } body.phone .key.empty { display:none; }
+  body.phone .deckview { height:auto; min-height:100%; }
+}
+body.lost #view { opacity:.35; pointer-events:none; }
+#lost { position:fixed; top:0; left:0; right:0; z-index:310; padding:calc(12px + env(safe-area-inset-top)) 16px 12px; background:var(--danger); color:#fff; text-align:center; font-size:15px; }
+.awake { position:fixed; inset:0; width:100%; height:100%; opacity:.01; pointer-events:none; z-index:-2; }
+.warn { margin:10px 0; padding:8px 12px; border-left:3px solid var(--danger); background:color-mix(in srgb, var(--danger) 10%, transparent); font-size:12.5px; line-height:1.45; }
+.phone-qr { display:flex; gap:18px; align-items:center; padding:8px 0 14px; border-bottom:1px solid var(--line); } .phone-qr:last-child { border:0; }
+.phone-qr img { width:200px; height:200px; border-radius:8px; flex:none; } .phone-qr p { margin:0 0 8px; } .phone-qr code { display:block; margin-bottom:8px; user-select:text; overflow-wrap:anywhere; }
+
 /* App time tab: games in the accent color, the rest neutral */
 .useg { display:flex; gap:4px; }
 .utiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px; margin-bottom:10px; }

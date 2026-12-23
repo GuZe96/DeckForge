@@ -48,6 +48,7 @@ function askText(label, def = '') {
 // ---------- State ----------
 const DECK_WIN = new URLSearchParams(location.search).has('deck'); // second, full-screen window: keys only
 const POPUP = new URLSearchParams(location.search).get('deck') === 'popup'; // keys popping up next to the mouse (popup.js)
+const PHONE = new URLSearchParams(location.search).get('deck') === 'phone'; // in the browser of a phone (phone.js)
 const S = { cfg: null, actions: [], plugins: [], info: {}, dataDir: '', tab: 'deck', mode: 'edit', stack: ['root'], sel: null, st: 0, clip: null };
 const actionDef = (id) => S.actions.find((a) => a.id === id);
 const profile = () => S.cfg.profiles.find((p) => p.id === S.cfg.activeProfile) || S.cfg.profiles[0];
@@ -77,7 +78,7 @@ function travel(redo) {
 
 function mediaUrl(p) {
   if (!p) return '';
-  if (/^(https?|file|data):/i.test(p)) return p;
+  if (PHONE || /^(https?|file|data):/i.test(p)) return p; // phone: already an address of core/phone.js
   const abs = /^[a-zA-Z]:[\\/]|^\\\\/.test(p) ? p : S.dataDir + '/' + p;
   return 'file:///' + encodeURI(abs.replace(/\\/g, '/')).replace(/[#?]/g, (c) => (c === '#' ? '%23' : '%3F'));
 }
@@ -107,7 +108,7 @@ deck.on('cfg', (cfg) => {
   S.cfg = cfg; track(); applyTheme(); routeMic(); if (!['stats', 'usage'].includes(S.tab)) renderView();
 });
 addEventListener('keydown', (e) => {
-  if (e.key === 'F11' && S.tab === 'deck') { e.preventDefault(); setFullscreen(!S.fs); }
+  if (e.key === 'F11' && S.tab === 'deck' && !PHONE) { e.preventDefault(); setFullscreen(!S.fs); }
   if (DECK_WIN || !S.cfg || e.target.closest('dialog, textarea, input:not([type=checkbox]):not([type=range]):not([type=color])')) return;
   const k = e.key.toLowerCase(), ctrl = e.ctrlKey && !e.altKey, key = e.target.closest('.key');
   if (ctrl && (k === 'z' || k === 'y') && ['deck', 'profiles'].includes(S.tab)) { e.preventDefault(); travel(k === 'y' || e.shiftKey); }
@@ -227,8 +228,8 @@ function renderGrid() {
   const p = profile(); const pg = page(); const fit = gridFit();
   g.classList.toggle('fit', fit); const dw = g.closest('.deckwrap'); if (dw) dw.classList.toggle('fit', fit);
   g.style.gridTemplateColumns = fit ? `repeat(${p.cols},minmax(0,1fr))` : `repeat(${p.cols},${p.size || 84}px)`;
-  g.style.gridTemplateRows = fit ? `repeat(${p.rows},minmax(0,1fr))` : '';
-  setDim(); if (!g._ro) { g._ro = new ResizeObserver(() => { const r = g.firstElementChild && g.firstElementChild.getBoundingClientRect(); if (r) g.style.setProperty('--k', Math.min(r.width, r.height) + 'px'); }); g._ro.observe(g); }
+  g.style.gridTemplateRows = fit ? `repeat(${p.rows},minmax(0,1fr))` : ''; g.style.setProperty('--cols', Math.min(4, p.cols)); // --cols: phone held upright
+  setDim(); if (!g._ro) { g._ro = new ResizeObserver(() => { const el = [...g.children].find((x) => x.offsetWidth), r = el && el.getBoundingClientRect(); if (r) g.style.setProperty('--k', Math.min(r.width, r.height) + 'px'); }); g._ro.observe(g); }
   const covered = new Set(); const spanOk = (i) => i % p.cols + 1 < p.cols && Math.floor(i / p.cols) + 1 < p.rows;
   const els = [];
   for (let i = 0; i < p.cols * p.rows; i++) {
@@ -262,21 +263,24 @@ function updWidgets() {
 setInterval(updWidgets, 500);
 deck.on('live', (s) => { S.live = s; updWidgets(); });
 
-async function pressKey(i, pg = page()) {
+async function pressKey(i, pg = page(), phone) { // phone = id of the phone it was pressed from
   const k = pg.keys[i]; if (isEmptyKey(k)) return;
   if (k.widget === 'spotify') deck.spotifyCmd('toggle');
-  if (k.widget === 'mic' && !(k.actions || []).length) { deck.runKey({ actions: [{ type: 'mic-toggle', settings: {} }] }); }
+  if (k.widget === 'mic' && !(k.actions || []).length) { deck.runKey({ actions: [{ type: 'mic-toggle', settings: {} }] }, phone); }
   const el = pg === page() && document.querySelector(`.key[data-i="${i}"]`); if (el) { el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 120); }
   if (k.widget === 'stopwatch') { k._acc = k._acc || 0; if (k._t0) { k._acc += Date.now() - k._t0; k._t0 = 0; } else k._t0 = Date.now(); }
   const toRun = { actions: k.actions, toggle: k.toggle, state: k.state, alt: k.alt };
   const flip = k.toggle;
   if (flip) { k.state = k.state === 1 ? 0 : 1; renderGrid(); }
   if (flip || k.widget === 'stopwatch') save();
-  await deck.runKey(toRun);
+  await deck.runKey(toRun, phone);
 }
 
-// Global shortcut of a key
-deck.on('press', ({ page: id, i }) => { const pg = S.cfg && profile().pages[id]; if (pg) pressKey(i, pg); });
+// Global shortcut of a key, or a press from the phone (twice = double tap)
+deck.on('press', ({ page: id, i, phone, twice }) => {
+  const pg = S.cfg && profile().pages[id]; if (!pg) return; pressKey(i, pg, phone);
+  const k = pg.keys[i]; if (twice && k && k.widget === 'stopwatch') { k._acc = 0; k._t0 = 0; save(); updWidgets(); }
+});
 deck.on('update', (u) => { S.update = u; toast(u.ready ? tr('DeckForge {0} is ready: it starts at the next launch, or right away from Settings, Info section', u.version) : tr('DeckForge {0} is out: see Settings, Info section', u.version)); if (S.tab === 'settings') renderView(); });
 
 // Navigation requested by actions
@@ -394,7 +398,7 @@ deck.on('displays', () => { const sel = $('.fssel'); if (sel && !S.fs) fillDispl
 let dragCleanup = null; let suppressClick = false;
 function deckTab(v) {
   const p = profile();
-  const top = h('div', { class: 'topbar' },
+  const top = PHONE ? null : h('div', { class: 'topbar' },
     profileSelect(),
     DECK_WIN ? null : h('button', { class: 'btn', onclick: () => openTab('profiles') }, I('user', 15), tr('Manage')),
     h('span', { class: 'grow' }),
@@ -410,10 +414,10 @@ function deckTab(v) {
   const idx = (e) => { const el = e.target.closest('.key'); return el ? Number(el.dataset.i) : null; };
   grid.onclick = (e) => {
     if (suppressClick) return;
-    const cb = e.target.closest('[data-cmd]'); if (cb && S.mode === 'run') { deck.spotifyCmd(cb.dataset.cmd); return; }
+    const cb = e.target.closest('[data-cmd]'); if (cb && S.mode === 'run') return PHONE ? phonePress(idx(e), cb.dataset.cmd) : deck.spotifyCmd(cb.dataset.cmd);
     const i = idx(e); if (i == null) return; const el = e.target.closest('.key');
     if (el.dataset.virtual) { S.stack.pop(); S.sel = null; return renderView(); }
-    if (S.mode === 'run') return POPUP ? popupPress(i) : pressKey(i);
+    if (S.mode === 'run') return PHONE ? phonePress(i) : POPUP ? popupPress(i) : pressKey(i);
     S.sel = i; S.st = 0; renderView();
   };
   grid.ondblclick = (e) => {
@@ -624,6 +628,8 @@ function settingsTab(v) {
       row(tr('Shortcut to show/hide'), tr('Works from any program (empty = none)'), fieldInput({ key: 'showHotkey', type: 'hotkey', lazy: true, placeholder: tr('e.g. ctrl+alt+d') }, s, save).lastChild),
       row(tr('Pop-up deck'), tr('Shortcut that shows the keys next to the mouse, on top of games and programs. Press them with a click or with the numbers 1-9; right click = press and keep it open; Esc or a click outside = close'), fieldInput({ key: 'popupHotkey', type: 'hotkey', lazy: true, placeholder: tr('e.g. ctrl+alt+s, f13') }, s, save).lastChild),
       row(tr('Update by itself'), tr('Downloads new versions from GitHub, checks them and uses them from the next start. Never during a full-screen game. Off = never checks'), chk('updates'))),
+    h('h3', null, tr('Phone')),
+    phoneCard(),
     h('h3', null, 'Soundboard'),
     soundCard(s),
     h('h3', null, tr('Theme')),
@@ -666,6 +672,32 @@ function updateRow({ version, ready, error }) {
     : h('button', { class: 'btn primary', onclick: () => deck.openUpdate() }, I('download', 15), tr('Open the page')));
 }
 
+// Deck on the phone (core/phone.js): switch, QR, phones connected. The code never enters S.cfg, so exports do not contain it
+const phonesText = (n) => tr('Phones connected: {0}', n);
+deck.on('phones', (n) => { const el = $('.phones'); if (el) el.textContent = phonesText(n); });
+function phoneCard() {
+  const card = h('div', { class: 'card' });
+  const draw = async (ip) => {
+    const p = await deck.phoneInfo(ip);
+    const act = (fn) => async (e) => { e.target.disabled = true; try { await fn(e); } catch (x) { toast(x.message, true); } draw(p.ip); };
+    const toggle = act(async (e) => {
+      const on = e.target.checked;
+      if (on && !p.firewall && confirm(tr('Windows Firewall keeps phones out. Open port 8787, for the local network only?\nWindows will ask for the permission of an administrator, once.'))) await deck.phoneFirewall().catch((x) => toast(x.message, true));
+      await deck.phoneSet(on);
+    });
+    card.replaceChildren(
+      row(tr('Deck on the phone'), tr('Shows the keys of the active profile in the browser of a phone on the same Wi-Fi. Nothing to install'), h('input', { type: 'checkbox', checked: p.on, onchange: toggle })),
+      h('p', { class: 'warn' }, tr('Whoever has this code controls the PC: the keys can start programs and type for you. Do not show the QR in a stream or in a screenshot, and use it only on your home network, because the connection is not encrypted. If somebody else has seen it, press "New code".')),
+      ...(p.url ? [h('div', { class: 'phone-qr' }, h('img', { src: p.qr, alt: tr('QR code with the address of the deck') }),
+        h('div', { class: 'grow' }, h('p', null, tr('Point the camera of the phone here, or type the address:')), h('code', null, p.url), h('p', { class: 'hint phones' }, phonesText(p.phones)),
+          p.ips.length > 1 ? h('label', { class: 'field' }, tr('It does not open? Try another address of this PC'), h('select', { onchange: (e) => draw(e.target.value) }, p.ips.map((x) => h('option', { value: x, selected: x === p.ip }, x)))) : null,
+          h('button', { class: 'btn', title: tr('Disconnects every phone: they must scan the new QR'), onclick: act(() => deck.phoneRenew()) }, I('redo', 15), tr('New code'))))] : []),
+      ...(p.on && !p.url ? [h('p', { class: 'hint' }, tr('This PC is not connected to a local network.'))] : []),
+      ...(p.on && !p.firewall ? [row(tr('Windows Firewall'), tr('It may keep phones out. This opens port 8787 for the local network only, with the permission of an administrator'), h('button', { class: 'btn', onclick: act(() => deck.phoneFirewall()) }, tr('Allow')))] : []));
+  };
+  draw(); return card;
+}
+
 // Sounds go to the headphones and to the virtual cable; Discord uses the other end of the cable as microphone.
 function soundCard(s) {
   const pick = (key, kind, first) => {
@@ -698,16 +730,16 @@ window.addEventListener('load', async function boot() {
   Object.assign(S, { cfg: init.config, actions: init.actions, update: init.update, rulesOn: init.rulesOn, plugins: init.plugins, pluginErrors: init.pluginErrors, dataDir: init.dataDir, info: init.info });
   if (init.deckOpen) S.fs = true;
   if (!DECK_WIN) S.mode = S.cfg.settings.mode || 'edit';
-  TABS.push({ id: 'deck', icon: 'grid', title: 'Deck', render: deckTab },
-    { id: 'apps', icon: 'layers', title: tr('Programs'), render: appsTab },
+  TABS.push({ id: 'deck', icon: 'grid', title: 'Deck', render: deckTab });
+  if (!DECK_WIN) TABS.push({ id: 'apps', icon: 'layers', title: tr('Programs'), render: appsTab },
     { id: 'sounds', icon: 'music', title: tr('Sounds'), render: soundsTab },
     { id: 'profiles', icon: 'user', title: tr('Profiles'), render: profilesTab },
     { id: 'rules', icon: 'zap', title: tr('Rules'), render: rulesTab },
     { id: 'plugins', icon: 'box', title: tr('Plugins'), render: pluginsTab },
     { id: 'usage', icon: 'clock', title: tr('App time'), render: usageTab },
     { id: 'settings', icon: 'settings', title: tr('Settings'), render: settingsTab, bottom: true });
-  $('#ask button[value=cancel]').textContent = tr('Cancel');
-  document.body.classList.toggle('fs', DECK_WIN && !POPUP); document.body.classList.toggle('popup', POPUP);
+  if (!DECK_WIN) $('#ask button[value=cancel]').textContent = tr('Cancel');
+  document.body.classList.toggle('fs', DECK_WIN && !POPUP); document.body.classList.toggle('popup', POPUP); document.body.classList.toggle('phone', PHONE);
   hist.now = snap(); migrateIcons();
   applyTheme(); renderRail(); renderView();
   routeMic();
