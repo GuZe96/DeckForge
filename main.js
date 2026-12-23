@@ -322,15 +322,19 @@ async function phoneInfo(ip) {
 // --- New versions: the portable exe updates itself, a development copy only tells ---
 const EXE = process.env.PORTABLE_EXECUTABLE_FILE;
 let update = null, updating = false, restart = false; // { version, ready, error }
-async function lookForUpdate() {
-  if (!store.cfg.settings.updates || updating || (update && update.ready) || live.state.full) return; // full screen: no downloads during a game
-  updating = true;
-  try {
-    const u = await checkUpdate(app.getVersion()); if (!u || (update && update.version === u.version)) return;
-    let ready = false, error;
-    if (EXE && u.url) try { await downloadUpdate(u, EXE, sys.download); ready = true; } catch (e) { error = e.message; }
-    update = { version: u.version, ready, error }; emit('update', update);
-  } finally { updating = false; }
+// byHand = the button in Settings: works with the setting off or in full screen too, and tries a failed download again.
+// Returns the version found, or null; its download goes on alone and ends with the "update" event
+async function lookForUpdate(byHand) {
+  if (update && update.ready) { if (byHand) emit('update', update); return update; }
+  if (!byHand && (!store.cfg.settings.updates || live.state.full)) return null; // full screen: no downloads during a game
+  const u = await checkUpdate(app.getVersion());
+  if (u && !updating && (byHand || !update || update.version !== u.version)) fetchUpdate(u);
+  return u;
+}
+async function fetchUpdate(u) {
+  updating = true; let ready = false, error;
+  if (EXE && u.url) try { await downloadUpdate(u, EXE, sys.download); ready = true; } catch (e) { error = e.message; }
+  updating = false; update = { version: u.version, ready, error }; emit('update', update);
 }
 app.on('will-quit', (e) => {
   if (!update || !update.ready || !(restart || store.cfg.settings.updates)) return;
@@ -525,6 +529,7 @@ function setupIpc() {
   ipcMain.handle('phone:firewall', openFirewall);
   ipcMain.handle('obs:test', async () => (await obs('GetVersion')).obsVersion);
   ipcMain.handle('update:open', () => shell.openExternal(RELEASES));
+  ipcMain.handle('update:check', async () => { const u = await lookForUpdate(true); return u && { version: u.version, downloading: updating }; });
   ipcMain.handle('app:shortcut', () => { // updates keep the name of the exe, so the shortcut stays valid
     const target = EXE || process.execPath, args = app.isPackaged ? '' : `"${__dirname}"`;
     if (!shell.writeShortcutLink(path.join(app.getPath('desktop'), 'DeckForge.lnk'), { target, args, cwd: path.dirname(target), description: 'DeckForge' })) throw new Error(tr('The shortcut was not created'));
@@ -571,8 +576,9 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     applyLang(); store.load(); applyLang(); // twice: the initial configuration is written in the language of Windows
     // An update left waiting (Windows shut down without quitting the app) is put in place now. --updated = just tried, do not loop
-    const waiting = EXE && store.cfg.settings.updates && pendingUpdate(EXE, app.getVersion());
-    if (waiting) { update = { version: waiting, ready: true }; if (!process.argv.includes('--updated')) { restart = true; return app.quit(); } }
+    // With the setting off it was downloaded by hand: only the bar at the top proposes it
+    const waiting = EXE && pendingUpdate(EXE, app.getVersion());
+    if (waiting) { update = { version: waiting, ready: true }; if (store.cfg.settings.updates && !process.argv.includes('--updated')) { restart = true; return app.quit(); } }
     loadPlugins();
     setupIpc();
     if (!SMOKE) applySettings(store.cfg.settings); // a test must not touch the start with Windows
@@ -589,6 +595,7 @@ if (!SMOKE && !app.requestSingleInstanceLock()) {
     if (miniCfg().phone?.on) phone.start(miniCfg().phone.code).catch((e) => balloon({ msg: tr('Deck on the phone: {0}', e.message), error: true }));
     if (store.notice) dialog.showMessageBox({ type: 'warning', title: 'DeckForge', message: tr('Configuration recovered'), detail: store.notice });
     if (EXE) setTimeout(() => { fs.rm(EXE + '.old', { force: true }, () => {}); cleanLeftovers().catch(() => {}); }, 15000); // .old = the version replaced by the last update
-    setTimeout(lookForUpdate, 5000); setInterval(lookForUpdate, 3 * 3600 * 1000);
+    const auto = () => lookForUpdate().catch(() => {}); // GitHub not reachable: not an error worth showing
+    setTimeout(auto, 5000); setInterval(auto, 3 * 3600 * 1000);
   }).catch((e) => { dialog.showErrorBox(tr('DeckForge cannot start'), e.message); app.exit(1); });
 }

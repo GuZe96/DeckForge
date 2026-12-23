@@ -305,7 +305,7 @@ test('write text: the clipboard goes back to what it was', async () => {
   clip = { text: 'MINE' }; await assert.rejects(makePaste(cb, async () => { throw new Error('no'); }, 60)('y')); await sys.sleep(150); assert.strictEqual(clip.text, 'MINE');
 });
 
-test('new version: comparison, silence if GitHub does not answer, exe only with its fingerprint', async () => {
+test('new version: comparison, an error if GitHub does not answer, exe only with its fingerprint', async () => {
   const { newer, checkUpdate } = require('../core/update');
   assert.deepStrictEqual([['1.10.0', '1.9.9'], ['v2.0', '1.9'], ['1.0.0', '1.0.0'], ['1.0.0', '1.1.0'], ['foo', '1.0.0']].map(([a, b]) => newer(a, b)), [true, true, false, false, false]);
   const reply = (ok, tag, assets) => async () => ({ ok, json: async () => ({ tag_name: tag, assets }) }), sha256 = 'a'.repeat(64);
@@ -313,8 +313,8 @@ test('new version: comparison, silence if GitHub does not answer, exe only with 
   const exe = (digest) => [{ name: 'DeckForge-portable.exe.sha256', digest: 'sha256:' + 'b'.repeat(64) }, { name: 'DeckForge-portable.exe', browser_download_url: 'https://x/y.exe', digest }];
   assert.deepStrictEqual(await checkUpdate('1.0.0', reply(true, 'v1.2.0', exe('sha256:' + sha256))), { version: '1.2.0', url: 'https://x/y.exe', sha256 });
   assert.deepStrictEqual(await checkUpdate('1.0.0', reply(true, 'v1.2.0', exe(null))), { version: '1.2.0' });
-  assert.strictEqual(await checkUpdate('1.2.0', reply(true, 'v1.2.0')), null); assert.strictEqual(await checkUpdate('1.0.0', reply(false)), null);
-  assert.strictEqual(await checkUpdate('1.0.0', async () => { throw new Error('network'); }), null);
+  assert.strictEqual(await checkUpdate('1.2.0', reply(true, 'v1.2.0')), null); await assert.rejects(checkUpdate('1.0.0', reply(false)), /GitHub does not answer/);
+  await assert.rejects(checkUpdate('1.0.0', async () => { throw new Error('network'); }), /does not answer \(network\)/);
 });
 
 test('update: waits until the exe is free, then swaps it; a damaged or cut download changes nothing', async (t) => {

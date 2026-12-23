@@ -24,7 +24,7 @@ Se ti è utile, puoi offrirmi un caffè:
 - **Discord e audio.** Muto del microfono, scorciatoie di Discord, volume di un singolo programma.
 - **Widget dal vivo.** Orologio, CPU, GPU, RAM, rete, temperature, Spotify; deck a schermo intero su un secondo monitor; finestrella delle statistiche sempre in primo piano.
 - **Scorciatoie globali** per ogni tasto, 16 temi, backup automatici, esportazione con suoni e icone.
-- **Si aggiorna da solo** da questa pagina, dopo aver controllato l'impronta SHA-256. Puoi disattivarlo nelle Impostazioni.
+- **Si aggiorna da solo** da questa pagina, dopo aver controllato l'impronta SHA-256: una barra in alto chiede se aggiornare ora o più tardi. Puoi disattivarlo nelle Impostazioni, dove puoi anche controllare a mano.
 
 | Deck a comparsa | Statistiche (dati di esempio) |
 | --- | --- |

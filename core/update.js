@@ -16,15 +16,13 @@ function newer(a, b) {
   const i = x.findIndex((v, k) => v !== y[k]); return i >= 0 && x[i] > y[i];
 }
 // { version, url, sha256 }; url and sha256 are missing if the release has no verifiable exe.
-// null = nothing new, or GitHub not reachable: not an error worth showing
+// null = nothing new. GitHub not reachable = an error: who asked by hand must not read "you have the latest version"
 async function checkUpdate(current, get = fetch) {
-  try {
-    const r = await get(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { 'User-Agent': 'DeckForge' }, signal: AbortSignal.timeout(10000) });
-    if (!r.ok) return null;
-    const { tag_name: tag, assets = [] } = await r.json(); if (!tag || !newer(tag, current)) return null;
-    const exe = /^v?\d+\.\d+\.\d+$/.test(tag) && assets.find((a) => a.name === ASSET), sha = exe && /^sha256:([0-9a-f]{64})$/i.exec(exe.digest || '');
-    return { version: String(tag).replace(/^v/, ''), ...(sha && { url: exe.browser_download_url, sha256: sha[1].toLowerCase() }) };
-  } catch { return null; }
+  const { tag_name: tag, assets = [] } = await get(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { 'User-Agent': 'DeckForge' }, signal: AbortSignal.timeout(10000) })
+    .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).catch((e) => { throw new Error(tr('GitHub does not answer ({0}). Try again later', e.message)); });
+  if (!tag || !newer(tag, current)) return null;
+  const exe = /^v?\d+\.\d+\.\d+$/.test(tag) && assets.find((a) => a.name === ASSET), sha = exe && /^sha256:([0-9a-f]{64})$/i.exec(exe.digest || '');
+  return { version: String(tag).replace(/^v/, ''), ...(sha && { url: exe.browser_download_url, sha256: sha[1].toLowerCase() }) };
 }
 
 const hashOf = (file) => new Promise((resolve, reject) => {

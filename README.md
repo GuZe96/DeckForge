@@ -24,7 +24,7 @@ If you find it useful, you can buy me a coffee:
 - **Discord and audio.** Microphone mute, Discord shortcuts, volume of a single program.
 - **Live widgets.** Clock, CPU, GPU, RAM, network, temperatures, Spotify; full-screen deck on a second monitor; small always-on-top stats window.
 - **Global shortcuts** for every key, 16 themes, automatic backups, export with sounds and icons.
-- **Updates itself** from this page, after checking the SHA-256 fingerprint. It can be turned off in Settings.
+- **Updates itself** from this page, after checking the SHA-256 fingerprint: a bar at the top asks whether to update now or later. It can be turned off in Settings, where you can also check by hand.
 
 | Pop-up deck | Statistics (sample data) |
 | --- | --- |

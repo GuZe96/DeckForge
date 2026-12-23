@@ -46,6 +46,7 @@ contextBridge.exposeInMainWorld('deck', {
   phoneFirewall: call('phone:firewall'),
   obsTest: call('obs:test'),
   openUpdate: call('update:open'),
+  checkUpdate: call('update:check'),
   restart: call('app:restart'),
   desktopShortcut: call('app:shortcut'),
   applyLang: call('lang:apply'),

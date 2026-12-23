@@ -281,7 +281,7 @@ deck.on('press', ({ page: id, i, phone, twice }) => {
   const pg = S.cfg && profile().pages[id]; if (!pg) return; pressKey(i, pg, phone);
   const k = pg.keys[i]; if (twice && k && k.widget === 'stopwatch') { k._acc = 0; k._t0 = 0; save(); updWidgets(); }
 });
-deck.on('update', (u) => { S.update = u; toast(u.ready ? tr('DeckForge {0} is ready: it starts at the next launch, or right away from Settings, Info section', u.version) : tr('DeckForge {0} is out: see Settings, Info section', u.version)); if (S.tab === 'settings') renderView(); });
+deck.on('update', (u) => { S.update = u; updateBar(); if (S.tab === 'settings') renderView(); });
 
 // Navigation requested by actions
 deck.on('nav', (n) => {
@@ -627,7 +627,7 @@ function settingsTab(v) {
       row(tr('Close to tray'), tr('The X hides the window; keys and audio keep working'), chk('closeToTray')),
       row(tr('Shortcut to show/hide'), tr('Works from any program (empty = none)'), fieldInput({ key: 'showHotkey', type: 'hotkey', lazy: true, placeholder: tr('e.g. ctrl+alt+d') }, s, save).lastChild),
       row(tr('Pop-up deck'), tr('Shortcut that shows the keys next to the mouse, on top of games and programs. Press them with a click or with the numbers 1-9; right click = press and keep it open; Esc or a click outside = close'), fieldInput({ key: 'popupHotkey', type: 'hotkey', lazy: true, placeholder: tr('e.g. ctrl+alt+s, f13') }, s, save).lastChild),
-      row(tr('Update by itself'), tr('Downloads new versions from GitHub, checks them and uses them from the next start. Never during a full-screen game. Off = never checks'), chk('updates')),
+      row(tr('Update by itself'), tr('Downloads new versions from GitHub, checks them and uses them from the next start. Never during a full-screen game. Off = checks only when you ask, in the Info section'), chk('updates')),
       row(tr('Desktop shortcut'), tr('Creates an icon on the desktop that opens DeckForge'), h('button', { class: 'btn', onclick: async () => {
         if (!confirm(tr('Create the DeckForge shortcut on the desktop?\nIt opens {0}\nIf there is already a shortcut with this name, it is replaced.', S.info.exe))) return;
         try { await deck.desktopShortcut(); toast(tr('Shortcut created on the desktop')); } catch (e) { toast(e.message, true); }
@@ -665,15 +665,27 @@ function settingsTab(v) {
       row(tr('Automatic backups'), tr('Before every save (at most 1 every 10 min: the last 20 and one a day for 30 days) in DeckForgeData/backups'), (() => { const sel = h('select'); deck.backupList().then((l) => { sel.append(h('option', { value: '' }, l.length ? tr('{0} backups…', l.length) : tr('No backups'))); l.forEach((f) => sel.append(h('option', { value: f }, f.replace(/^config-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)\.json$/, '$1-$2-$3 $4:$5:$6')))); }); return h('div', { class: 'row' }, sel, h('button', { class: 'btn', onclick: async () => { if (!sel.value || !confirm(tr('Restore this backup? The current configuration will be saved as a backup too.'))) return; try { await deck.backupRestore(sel.value); } catch (e) { toast(tr('Restore failed: {0}', e.message), true); } } }, tr('Restore'))); })()),
       row(tr('Restore defaults'), tr('Deletes profiles and settings'), h('button', { class: 'btn danger', onclick: async () => { if (!confirm(tr('Restore everything?'))) return; await deck.resetConfig(); } }, tr('Restore')))),
     h('h3', null, 'Info'),
-    h('div', { class: 'card' }, `DeckForge ${S.info.version} — ${S.info.portable ? 'portable' : tr('development/installed')}`, h('div', { class: 'hint' }, S.info.exe),
+    h('div', { class: 'card' }, row(`DeckForge ${S.info.version} — ${S.info.portable ? 'portable' : tr('development/installed')}`, S.info.exe, h('button', { class: 'btn', onclick: async (e) => {
+      const b = e.target; b.disabled = true;
+      try {
+        const u = await deck.checkUpdate();
+        if (!u) toast(tr('You have the latest version')); else if (u.downloading) toast(tr('Version {0} found: downloading it. A bar at the top tells when it is ready', u.version));
+      } catch (x) { toast(x.message, true); }
+      b.disabled = false;
+    } }, tr('Check for updates'))),
       S.update ? updateRow(S.update) : null)));
 }
 
-function updateRow({ version, ready, error }) {
-  const text = ready ? tr('Version {0} is ready: it starts the next time you open DeckForge', version) : error ? tr('Version {0} is available, but it could not be installed: {1}', version, error) : tr('Version {0} is available', version);
+// New version: a bar at the top of the window until "Later"; the same row stays in Settings, Info section
+function updateBar() {
+  if (DECK_WIN || !S.update) return;
+  const bar = $('#update-bar'); bar.replaceChildren(updateRow(S.update, h('button', { class: 'btn', onclick: () => bar.replaceChildren() }, tr('Later'))));
+}
+function updateRow({ version, ready, error }, later) {
+  const text = ready ? tr('Version {0} is ready. To update, DeckForge restarts', version) : error ? tr('Version {0} is available, but it could not be installed: {1}', version, error) : tr('Version {0} is available', version);
   return h('div', { class: 'row', style: { margin: '8px 0' } }, h('b', { class: 'grow' }, text), ready
-    ? h('button', { class: 'btn primary', onclick: () => deck.restart() }, I('redo', 15), tr('Restart now'))
-    : h('button', { class: 'btn primary', onclick: () => deck.openUpdate() }, I('download', 15), tr('Open the page')));
+    ? h('button', { class: 'btn primary', onclick: async () => { clearTimeout(saveT); try { await deck.saveConfig(S.cfg); await deck.restart(); } catch (e) { toast(e.message, true); } } }, I('redo', 15), tr('Update now'))
+    : h('button', { class: 'btn primary', onclick: () => deck.openUpdate() }, I('download', 15), tr('Open the page')), later);
 }
 
 // Deck on the phone (core/phone.js): switch, QR, phones connected. The code never enters S.cfg, so exports do not contain it
@@ -745,7 +757,7 @@ window.addEventListener('load', async function boot() {
   if (!DECK_WIN) $('#ask button[value=cancel]').textContent = tr('Cancel');
   document.body.classList.toggle('fs', DECK_WIN && !POPUP); document.body.classList.toggle('popup', POPUP); document.body.classList.toggle('phone', PHONE);
   hist.now = snap(); migrateIcons();
-  applyTheme(); renderRail(); renderView();
+  applyTheme(); renderRail(); renderView(); updateBar();
   routeMic();
   if (POPUP) deck.popup('ready');
   // Draws again at the first useful frame and when the window becomes visible (avoids empty panels at first paint)
