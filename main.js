@@ -34,7 +34,7 @@ ps.dir = path.join(DATA, 'tools');
 
 let win = null; let tray = null; let quitting = false;
 const store = new Store(path.join(DATA, 'config.json'));
-// Interface language: the one chosen in Settings, otherwise that of Windows. Pages read it from their address (renderer/i18n.js)
+// Interface language: that of Windows until another one is chosen in Settings. Pages read it from their address (renderer/i18n.js)
 let lang = 'en';
 const applyLang = () => setLang(lang = pickLang(store.cfg?.settings.lang || app.getLocale()));
 const loadPage = (w, file, query) => w.loadFile(path.join(__dirname, 'renderer', file), { query: { ...query, lang } });

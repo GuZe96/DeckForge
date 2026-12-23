@@ -54,7 +54,7 @@ const IT = {
   'Plugins and actions': 'Plugin e azioni', '{0}: not loaded': '{0}: non caricato', 'Open the data folder': 'Apri cartella dati',
   '{0} plugins, {1} actions. To add your own: python tools/new_plugin.py name --user creates a plugin in DeckForgeData/plugins (loaded at the next start, nothing to rebuild).': '{0} plugin, {1} azioni. Per aggiungere funzioni: python tools/new_plugin.py nome --user crea un plugin in DeckForgeData/plugins (caricato al riavvio, nessuna ricompilazione).',
   // Settings
-  'General': 'Generale', 'Language': 'Lingua', 'Like Windows': 'Come Windows', 'Changing it reloads the windows': 'Cambiarla ricarica le finestre',
+  'General': 'Generale', 'Language': 'Lingua', 'Changing it reloads the windows': 'Cambiarla ricarica le finestre',
   'Start with Windows': 'Avvia con Windows', 'Adds the exe (portable too) to the programs that start with your account': 'Registra l\'exe (anche portable) nell\'avvio automatico dell\'utente',
   'Start minimized': 'Avvio ridotto', 'Starts hidden in the tray, without opening the window': 'Parte nascosto nella tray, senza aprire la finestra',
   'Reopen full screen': 'Riapri a schermo intero', 'If the full screen was open when you quit, it opens again on the same screen': 'Se alla chiusura lo schermo intero era aperto, lo riapre all\'avvio sullo stesso schermo',

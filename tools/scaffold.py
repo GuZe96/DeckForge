@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generates the standard plugins from a declarative table.
 Usage: python tools/scaffold.py   (idempotent: rewrites the files)
-Every text needs its Italian version in renderer/it.js (checked by the tests)."""
+Every text needs its translations in renderer/de.js, es.js, fr.js, it.js and pt.js (checked by the tests)."""
 import json, pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent

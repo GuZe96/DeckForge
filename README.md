@@ -4,7 +4,7 @@
 
 A Stream Deck without the hardware: a free, portable control deck for Windows, with Discord, OBS and audio controls built in.
 
-[**Download the latest version**](https://github.com/GuZe96/DeckForge/releases/latest) · one exe, nothing to install · English and Italian
+[**Download the latest version**](https://github.com/GuZe96/DeckForge/releases/latest) · one exe, nothing to install · in English, French, German, Italian, Portuguese and Spanish
 
 ![The deck in Edit mode](docs/en/edit-mode.png)
 
@@ -83,7 +83,7 @@ Needs Node.js and Python 3 on Windows.
 | `python tools/scaffold.py` | regenerates `plugins/` from the `PLUGINS` table |
 | `npx electron tools/icon.js` | redraws `assets/icon.ico` from the SVG files |
 
-- Interface texts are written in English inside `tr('…')`; the Italian ones are in `renderer/it.js`. A test fails if one is missing.
+- Interface texts are written in English inside `tr('…')`; the translations are in `renderer/de.js`, `es.js`, `fr.js`, `it.js` and `pt.js`. A test fails if one is missing.
 - Keyboard, audio, stats and Spotify helpers share a single PowerShell process: `core/ps.js`.
 - New tab: `window.DeckTabs.register({ id, icon, title, render(container) })` in `renderer/app.js`.
 - New version: update `version` in `package.json` and `RELEASE_NOTES.md` (English and Italian), then push a `v` + version tag. GitHub Actions tests, builds and publishes the exe with its SHA-256, and the apps in use update themselves.

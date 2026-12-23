@@ -15,7 +15,7 @@ const PORT = 8787; // fixed: the address saved on the phone and the firewall rul
 const MAX_WRONG = 20, MAX_PRESSES = 15, MAX_PHONES = 10; // wrong codes a minute per address, presses a second per phone
 const UI = path.join(__dirname, '..', 'renderer');
 const FILES = { 'icon.svg': path.join(UI, '..', 'assets', 'logo-small.svg') };
-for (const f of ['phone.html', 'styles.css', 'it.js', 'i18n.js', 'icons.js', 'phone.js', 'app.js', 'spotify.js', 'meters.js']) FILES[f] = path.join(UI, f);
+for (const f of ['phone.html', 'styles.css', 'de.js', 'es.js', 'fr.js', 'it.js', 'pt.js', 'i18n.js', 'icons.js', 'phone.js', 'app.js', 'spotify.js', 'meters.js']) FILES[f] = path.join(UI, f);
 const TYPES = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', ico: 'image/x-icon', bmp: 'image/bmp' };
 const HEADERS = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store',
   'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: http: https:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" };

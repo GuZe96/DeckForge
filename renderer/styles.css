@@ -203,6 +203,7 @@ body.edit .sp-b { pointer-events:none; }
 
 .wid[data-lv=crit] { color:#e5534b; } .wid[data-lv=warn] { color:#e6b422; } .wid { transition:color .3s; }
 .autoapp { width:210px; font-size:12px; padding:4px 8px; background:var(--bg2,transparent); color:var(--text); border:1px solid var(--line); border-radius:8px; }
+.list-item:has(.autoapp) { flex-wrap:wrap; } .list-item:has(.autoapp) > b { flex:1 0 auto; max-width:100%; overflow-wrap:anywhere; } /* long names or languages: the buttons go to the next line */
 .grid .key .wid, .grid.fit .key .wid { white-space:nowrap; font-size:clamp(11px, calc(var(--k,80px)*.18), 34px); }
 
 /* ---- More themes ---- */

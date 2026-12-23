@@ -366,19 +366,24 @@ test('app time: sessions, days, games, comparison, rename, damaged file', (t) =>
   fs.writeFileSync(file, '{broken'); const n = new Usage(file); assert.strictEqual(n.report('all', now).total, 0); assert.ok(fs.readdirSync(path.dirname(file)).some((f) => f.startsWith('usage.broken-')));
 });
 
-test('translations: every text has its Italian version, with the same placeholders', () => {
-  const IT = require('../renderer/it'), { setLang, pickLang } = require('../renderer/i18n'), used = new Set(), dir = path.join(__dirname, '..');
-  const list = (d) => fs.readdirSync(path.join(dir, d)).map((f) => `${d}/${f}`).filter((f) => f.endsWith('.js') && !/(it|i18n)\.js$/.test(f));
+test('translations: every text is in every language, with the same placeholders', () => {
+  const { setLang, pickLang, LANGS } = require('../renderer/i18n'), used = new Set(), dir = path.join(__dirname, '..');
+  const list = (d) => fs.readdirSync(path.join(dir, d)).map((f) => `${d}/${f}`).filter((f) => f.endsWith('.js') && !/\/(de|es|fr|it|pt|i18n)\.js$/.test(f));
   const STR = "('(?:[^'\\\\]|\\\\.)*')", str = (s) => used.add(new Function('return ' + s)());
   for (const f of ['main.js', ...list('core'), ...list('renderer')]) for (const m of fs.readFileSync(path.join(dir, f), 'utf8').matchAll(new RegExp('\\btr\\(' + STR, 'g'))) str(m[1]);
   assert.ok(used.size > 200, String(used.size));
   for (const p of fs.readdirSync(path.join(dir, 'plugins'))) for (const m of fs.readFileSync(path.join(dir, 'plugins', p, 'index.js'), 'utf8').matchAll(new RegExp('new Error\\(' + STR + '\\)', 'g'))) str(m[1]);
   const std = new Registry(); std.loadDir(path.join(dir, 'plugins'), { sys });
   for (const a of std.actions.values()) { for (const x of [a.name, a.category, a.description, ...(a.fields || []).flatMap((f) => [f.label, f.placeholder, f.type === 'text' && f.default, ...(f.options || []).map((o) => o[1])])]) if (x) used.add(x); }
-  assert.deepStrictEqual([...used].filter((x) => !(x in IT)), []); assert.deepStrictEqual(Object.keys(IT).filter((x) => !used.has(x)), []);
-  const marks = (s) => (s.match(/\{\d\}/g) || []).sort().join(); assert.deepStrictEqual(Object.entries(IT).filter(([a, b]) => marks(a) !== marks(b)), []);
+  const marks = (s) => (s.match(/\{\d\}/g) || []).sort().join(), pages = ['index', 'mini', 'phone'].map((f) => fs.readFileSync(path.join(dir, 'renderer', f + '.html'), 'utf8'));
+  for (const l of Object.keys(LANGS).filter((x) => x !== 'en')) {
+    const D = require('../renderer/' + l);
+    assert.deepStrictEqual([...used].filter((x) => !(x in D)), [], l); assert.deepStrictEqual(Object.keys(D).filter((x) => !used.has(x)), [], l);
+    assert.deepStrictEqual(Object.entries(D).filter(([a, b]) => !b.trim() || marks(a) !== marks(b) || a.split('\n').length !== b.split('\n').length), [], l);
+    assert.ok(pages.every((p) => p.includes(`<script src="${l}.js">`)), l);
+  }
   setLang('it'); try { assert.strictEqual(tr('Key {0}', 3), 'Tasto 3'); assert.strictEqual(std.describe().find((a) => a.id === 'delay').name, 'Pausa'); assert.strictEqual(tr('from a user plugin'), 'from a user plugin'); } finally { setLang('en'); }
-  assert.deepStrictEqual(['it-IT', 'en-US', 'fr', undefined].map(pickLang), ['it', 'en', 'en', 'en']);
+  assert.deepStrictEqual(['it-IT', 'en-US', 'fr', 'pt-PT', 'ja', undefined].map(pickLang), ['it', 'en', 'fr', 'pt', 'en', 'en']);
 });
 
 test('automatic profile: goes, comes back to the previous one, respects a manual change', () => {

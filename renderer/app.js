@@ -620,7 +620,7 @@ function settingsTab(v) {
   v.append(h('div', { class: 'page' }, h('h2', null, [I('settings', 20), tr('Settings')]),
     h('h3', null, tr('General')),
     h('div', { class: 'card' },
-      row(tr('Language'), tr('Changing it reloads the windows'), h('select', { onchange: async (e) => { s.lang = e.target.value; clearTimeout(saveT); await deck.saveConfig(S.cfg); deck.applyLang(); } }, [['', tr('Like Windows')], ...Object.entries(LANGS)].map(([id, name]) => h('option', { value: id, selected: (s.lang || '') === id }, name)))),
+      row(tr('Language'), tr('Changing it reloads the windows'), h('select', { onchange: async (e) => { s.lang = e.target.value; clearTimeout(saveT); await deck.saveConfig(S.cfg); deck.applyLang(); } }, Object.entries(LANGS).map(([id, name]) => h('option', { value: id, selected: document.documentElement.lang === id }, name)))),
       row(tr('Start with Windows'), tr('Adds the exe (portable too) to the programs that start with your account'), chk('autostart')),
       row(tr('Start minimized'), tr('Starts hidden in the tray, without opening the window'), chk('startHidden')),
       row(tr('Reopen full screen'), tr('If the full screen was open when you quit, it opens again on the same screen'), chk('restoreFs')),
