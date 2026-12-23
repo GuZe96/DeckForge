@@ -1,12 +1,11 @@
-# DeckForge 1.4.1
+# DeckForge 1.4.2
 
 *Testo in italiano più in basso.*
 
 ## What changes
-- **Deck on the phone.** In Settings → Phone, turn it on and scan the QR code with a phone on the same Wi-Fi: the keys of the active profile appear in its browser. Nothing to install. Pages, folders, icons and live keys work as on the PC, changes arrive by themselves, and a press does not take the focus away from the game.
-- **Desktop shortcut.** Settings → General has a button that creates it, after asking you to confirm.
+- **The App time tab is now called Statistics** and fits the window: charts on the left, programs on the right, larger or smaller with the window. No more long page to scroll. You see the programs that fit; "Show all" opens the full list.
 
-**Whoever has the code of the QR controls the PC**, because keys can start programs. The deck on the phone is off until you turn it on, it answers only the local network, and "New code" disconnects everybody. The connection is not encrypted: use it only on your home network and do not show the QR code in a stream.
+Coming from 1.3.3 or earlier? You also get the deck on the phone and the desktop shortcut: see the [notes of 1.4.1](https://github.com/GuZe96/DeckForge/releases/tag/v1.4.1).
 
 ## Updating
 From 1.2.0 on, the app updates itself. From 1.1.0 or earlier, replace the exe once and keep the `DeckForgeData` folder next to it.
@@ -32,13 +31,12 @@ Get-FileHash .\DeckForge-portable.exe
 
 ---
 
-# DeckForge 1.4.1 (italiano)
+# DeckForge 1.4.2 (italiano)
 
 ## Cosa cambia
-- **Deck sul telefono.** In Impostazioni → Telefono accendilo e inquadra il QR con un telefono sullo stesso Wi-Fi: i tasti del profilo attivo compaiono nel suo browser. Non si installa niente. Pagine, cartelle, icone e tasti dal vivo funzionano come sul PC, le modifiche arrivano da sole e una pressione non toglie il focus al gioco.
-- **Collegamento sul desktop.** In Impostazioni → Generale c'è un pulsante che lo crea, dopo averti chiesto conferma.
+- **La scheda Tempo ora si chiama Statistiche** e si adatta alla finestra: grafici a sinistra, programmi a destra, più grandi o più piccoli insieme alla finestra. Niente più pagina lunga da scorrere. Vedi i programmi che ci stanno; "Mostra tutti" apre l'elenco completo.
 
-**Chi ha il codice del QR comanda il PC**, perché i tasti possono avviare programmi. Il deck sul telefono è spento finché non lo accendi, risponde solo alla rete locale e "Nuovo codice" scollega tutti. La connessione non è cifrata: usalo solo sulla rete di casa e non mostrare il QR in diretta.
+Arrivi dalla 1.3.3 o da una versione precedente? Trovi anche il deck sul telefono e il collegamento sul desktop: vedi le [note della 1.4.1](https://github.com/GuZe96/DeckForge/releases/tag/v1.4.1).
 
 ## Aggiornare
 Dalla 1.2.0 in poi l'app si aggiorna da sola. Dalla 1.1.0 o precedenti sostituisci l'exe una volta e tieni accanto la cartella `DeckForgeData`.
